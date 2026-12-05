@@ -1,0 +1,189 @@
+// Main browser test: every PDF tool, bad files, XSS, network + CSP. Usage: node tests/e2e.mjs <url> [--full]
+import fs from 'node:fs';
+import path from 'node:path';
+import { PDFDocument } from 'pdf-lib';
+import { launch, fx, OUT, checker, watchNetwork, pageTexts, zipEntries } from './helpers.mjs';
+
+const BASE = process.argv[2] || 'http://localhost:4199/';
+const FULL = process.argv.includes('--full');
+const origin = new URL(BASE).origin;
+const { ok, done } = checker();
+
+const browser = await launch();
+const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1300, height: 1800 } });
+const page = await ctx.newPage();
+const net = watchNetwork(ctx, origin);
+const consoleErrors = [], csp = [];
+page.on('console', (m) => {
+  if (m.type() === 'error') consoleErrors.push(m.text());
+  if (/Content Security Policy/i.test(m.text())) csp.push(m.text());
+});
+page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
+
+await page.goto(BASE);
+const status = () => page.locator('#status').textContent();
+
+// Click a tool button and wait until it's enabled again; optionally save the download.
+async function click(btn, { expectDownload = false } = {}) {
+  const dl = expectDownload ? page.waitForEvent('download', { timeout: 60000 }) : null;
+  await page.click('#' + btn);
+  await page.waitForFunction((id) => !document.getElementById(id).disabled, btn, { timeout: 60000 });
+  await page.waitForTimeout(50);
+  if (!dl) return null;
+  const d = await dl;
+  const p = path.join(OUT, d.suggestedFilename());
+  await d.saveAs(p);
+  return p;
+}
+
+// ---------- Lite vs full build ----------
+const hasOfficeCard = (await page.locator('#office-btn').count()) === 1;
+const hasOfficeNote = (await page.locator('#office-note').count()) === 1;
+ok(FULL ? hasOfficeCard && !hasOfficeNote : !hasOfficeCard && hasOfficeNote, `${FULL ? 'full' : 'lite'} build: Office card=${hasOfficeCard}, note=${hasOfficeNote}`);
+
+// ---------- Merge ----------
+await page.setInputFiles('#merge-file', [fx('a3.pdf'), fx('b2.pdf')]);
+await page.click('#merge-list li:nth-child(2) button[title="Move up"]');
+let f = await click('merge-btn', { expectDownload: true });
+let t = await pageTexts(f);
+ok(t.length === 5 && t[0].startsWith('B page 1') && t[2].startsWith('A page 1'), `merge reordered: ${t.length} pages, first="${t[0]}"`);
+
+await page.setInputFiles('#merge-file', [fx('a3.pdf')]);
+await click('merge-btn');
+ok(/at least 2/.test(await status()), 'merge with 1 file -> ' + (await status()));
+
+await page.setInputFiles('#merge-file', [fx('a3.pdf'), fx('locked.pdf')]);
+await click('merge-btn');
+ok(/password-protected/.test(await status()), 'merge encrypted -> ' + (await status()));
+
+await page.setInputFiles('#merge-file', [fx('a3.pdf'), fx('fake.pdf')]);
+await click('merge-btn');
+ok(/not a valid PDF/.test(await status()), 'merge fake pdf -> ' + (await status()));
+
+await page.setInputFiles('#merge-file', [fx('a3.pdf'), fx('empty.pdf')]);
+await click('merge-btn');
+ok(/empty/.test(await status()), 'merge empty file -> ' + (await status()));
+
+// ---------- Images -> PDF ----------
+await page.setInputFiles('#img-file', [fx('img.png')]);
+f = await click('img-btn', { expectDownload: true });
+let d = await PDFDocument.load(fs.readFileSync(f));
+const sz = d.getPage(0).getSize();
+ok(d.getPageCount() === 1 && sz.width === 60 && sz.height === 40, `img2pdf page size ${sz.width}x${sz.height}`);
+
+await page.setInputFiles('#img-file', [fx('notimage.png')]);
+await click('img-btn');
+ok(/not a real JPG or PNG/.test(await status()), 'img2pdf fake png -> ' + (await status()));
+
+await page.setInputFiles('#img-file', [fx('a3.pdf')]);
+await click('img-btn');
+ok(/only JPG and PNG/.test(await status()), 'img2pdf pdf input -> ' + (await status()));
+
+// ---------- PDF -> JPG ----------
+await page.setInputFiles('#pdf2img-file', fx('a3.pdf'));
+f = await click('pdf2img-btn', { expectDownload: true });
+ok(path.basename(f) === 'a3-pages.zip' && zipEntries(f).join() === 'page-1.jpg,page-2.jpg,page-3.jpg', 'pdf2img zip: ' + zipEntries(f));
+
+for (const [file, re] of [['locked.pdf', /password-protected/], ['empty.pdf', /empty/], ['fake.pdf', /not a valid PDF/]]) {
+  await page.setInputFiles('#pdf2img-file', fx(file));
+  await click('pdf2img-btn');
+  ok(re.test(await status()), `pdf2img ${file} -> ${await status()}`);
+}
+
+// ---------- Split ----------
+await page.setInputFiles('#split-file', fx('a3.pdf'));
+f = await click('split-btn', { expectDownload: true });
+ok(zipEntries(f).length === 3, 'split zip: ' + zipEntries(f));
+
+// ---------- Rotate ----------
+await page.setInputFiles('#rotate-file', fx('a3.pdf'));
+await page.selectOption('#rotate-angle', '90');
+f = await click('rotate-btn', { expectDownload: true });
+d = await PDFDocument.load(fs.readFileSync(f));
+ok(d.getPages().every((p) => p.getRotation().angle === 90), 'rotate 90 all pages');
+await page.setInputFiles('#rotate-file', fx('rot90.pdf'));
+await page.selectOption('#rotate-angle', '270');
+f = await click('rotate-btn', { expectDownload: true });
+d = await PDFDocument.load(fs.readFileSync(f));
+ok(d.getPage(0).getRotation().angle === 0, 'rotate adds to existing rotation (90+270=0)');
+
+// ---------- Organize ----------
+await page.setInputFiles('#org-file', fx('a3.pdf'));
+await click('org-load');
+ok((await page.locator('.thumb').count()) === 3, 'organizer shows 3 thumbnails');
+await page.click('.thumb:nth-child(2) button[title="Delete"]');
+await page.click('.thumb:nth-child(2) button[title="Move left"]'); // page 3 -> first
+f = await click('org-save', { expectDownload: true });
+t = await pageTexts(f);
+ok(t.length === 2 && t[0].startsWith('A page 3') && t[1].startsWith('A page 1'), 'organize result: ' + t.join(' | '));
+
+// ---------- Editor ----------
+async function stageBox() { return page.locator('#ed-fabric').boundingBox(); }
+await page.setInputFiles('#ed-file', fx('a3.pdf'));
+await click('ed-load');
+ok((await page.locator('#ed-page').textContent()) === 'Page 1 / 3', 'editor loaded, prev disabled=' + (await page.locator('#ed-prev').isDisabled()));
+ok(await page.locator('#ed-prev').isDisabled(), 'editor: prev stays disabled on page 1 (tool() after-hook)');
+
+// cover box: created at (40,40) size 160x32 in canvas px. Drag it over the text line (y≈ 100pt*1.5 = 150px from top).
+await click('ed-cover');
+let b = await stageBox();
+await page.mouse.move(b.x + 120, b.y + 56);
+await page.mouse.down();
+await page.mouse.move(b.x + 120, b.y + 140, { steps: 8 });
+await page.mouse.up();
+// text
+await click('ed-text');
+await page.keyboard.type('Hello edit');
+await page.mouse.click(b.x + 500, b.y + 400); // click empty area to finish editing
+await page.locator('.stage').screenshot({ path: path.join(OUT, 'editor-p1.png') });
+
+// page navigation keeps edits per page
+await click('ed-next');
+ok((await page.locator('#ed-page').textContent()) === 'Page 2 / 3', 'next -> page 2');
+await page.click('#ed-prev'); await page.waitForFunction(() => document.getElementById('ed-page').textContent === 'Page 1 / 3');
+await page.locator('.stage').screenshot({ path: path.join(OUT, 'editor-p1-after-nav.png') });
+
+f = await click('ed-save', { expectDownload: true });
+t = await pageTexts(f);
+ok(t[0].includes('SECRETWORD') && /can still be selected/.test(await status()), 'keep-text save: text still extractable + warning shown');
+
+f = await click('ed-flatten', { expectDownload: true });
+t = await pageTexts(f);
+ok(t.length === 3 && t[0] === '' && t[1].includes('A page 2 SECRETWORD'), `flatten: page1 text="${t[0]}", page2 kept="${t[1]}"`);
+ok(!t[0].includes('SECRETWORD'), 'REGRESSION: covered word not in getTextContent after flatten');
+d = await PDFDocument.load(fs.readFileSync(f));
+ok(JSON.stringify(d.getPage(0).getSize()) === JSON.stringify({ width: 400, height: 300 }), 'flattened page keeps original size');
+fs.copyFileSync(f, path.join(OUT, 'flattened-copy.pdf'));
+
+// reopen the flattened pdf in the editor and screenshot (visual check of the bake)
+await page.setInputFiles('#ed-file', path.join(OUT, 'flattened-copy.pdf'));
+await click('ed-load');
+await page.locator('.stage').screenshot({ path: path.join(OUT, 'flattened-reopened.png') });
+
+// rotated page: overlay alignment check
+await page.setInputFiles('#ed-file', fx('rot90.pdf'));
+await click('ed-load');
+await click('ed-cover');
+await page.locator('.stage').screenshot({ path: path.join(OUT, 'rot-before.png') });
+f = await click('ed-save', { expectDownload: true });
+fs.copyFileSync(f, path.join(OUT, 'rot-edited-copy.pdf'));
+await page.setInputFiles('#ed-file', path.join(OUT, 'rot-edited-copy.pdf'));
+await click('ed-load');
+await page.locator('.stage').screenshot({ path: path.join(OUT, 'rot-after.png') });
+
+// editor errors
+await page.setInputFiles('#ed-file', fx('locked.pdf'));
+await click('ed-load');
+ok(/password-protected/.test(await status()), 'editor encrypted -> ' + (await status()));
+
+// ---------- XSS: filename with HTML ----------
+await page.setInputFiles('#pdf2img-file', { name: '<img src=x onerror=alert(1)>.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fx('fake.pdf')) });
+await click('pdf2img-btn');
+ok((await page.locator('#status img').count()) === 0 && (await status()).includes('<img'), 'XSS filename shown as text, not HTML');
+
+ok(net.foreign.length === 0, 'no requests to other origins' + (net.foreign.length ? ': ' + net.foreign.join(', ') : ''));
+ok(net.biggestBody() === 0, `no request carried a body (largest: ${net.biggestBody()} bytes)`);
+ok(csp.length === 0, 'no CSP violations' + (csp.length ? ': ' + csp.join(' | ') : ''));
+console.log(`(${consoleErrors.length} console errors, expected: they come from the deliberately broken test files)`);
+await browser.close();
+done('e2e');

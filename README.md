@@ -17,8 +17,8 @@ and saves the result with a normal browser download.
 | Rotate PDF | Rotate all pages 90° / 180° / 270° clockwise |
 | Delete / reorder pages | Thumbnails: drag (or ◀ ▶) to reorder, ✕ to delete |
 | Edit PDF | Add text, draw / sign, Cover box, delete objects, per-page edits |
-| Office → PDF | DOCX / XLSX / PPTX (and DOC, XLS, PPT, ODT, ODS, ODP) to PDF with LibreOffice WASM |
-| PDF → DOCX | Experimental, text only (see limits) |
+| Office → PDF *(full version)* | DOCX / XLSX / PPTX (and DOC, XLS, PPT, ODT, ODS, ODP) to PDF with LibreOffice WASM |
+| PDF → DOCX *(full version)* | Experimental, text only (see limits) |
 
 ### Editor: two save buttons
 
@@ -28,24 +28,69 @@ and saves the result with a normal browser download.
   The app re-opens the result and checks that the flattened pages contain no extractable text before downloading.
   Unedited pages are copied unchanged.
 
+## Two versions
+
+| | Lite (hosted) | Full (local) |
+| --- | --- | --- |
+| PDF tools + editor | ✓ | ✓ |
+| Office ↔ PDF (LibreOffice WASM) | — (shows a note instead) | ✓ |
+| Size | ~6 MB, no file over 3 MB | ~243 MB (engine: 141 MB + 95 MB) |
+| Commands | `npm run dev` · `npm run build` · `npm run preview` | `npm run dev:full` · `npm run build:full` · `npm run preview:full` |
+| Output folder | `dist/` | `dist-full/` |
+
+The switch is the env variable **`VITE_ENABLE_OFFICE`**. The `:full` scripts use Vite's `full` mode,
+which loads it as `true` from `.env.full`. When it isn't `"true"`:
+- the Office card is removed from the page and a short note is shown instead,
+- `src/tools/office.js` isn't bundled (it's loaded with a dynamic `import()` behind the flag),
+- the LibreOffice files are not served or copied. They live in `office-assets/` (not `public/`) and only get
+  copied into the build by the `office-assets` plugin in `vite.config.js` when the flag is on.
+
 ## Run it
 
 Requires Node.js 20+.
 
 ```bash
-npm ci            # install exact versions from package-lock.json
-npm run dev       # http://localhost:5173 (copies runtime files into public/ first)
+npm ci                 # install exact versions from package-lock.json
 ```
 
-Production build:
+**Lite version** (what gets deployed):
 
 ```bash
-npm run build     # output in dist/
-npm run preview   # serves dist/ with the same headers + CSP as production (vercel.json)
+npm run dev            # http://localhost:5173
+npm run build          # -> dist/, then lists the largest files and fails if any is over 100 MB
+npm run preview        # serves dist/ with the production headers + CSP from vercel.json
 ```
 
-`npm run copy-assets` (also `npm run copy-wasm`) copies pdf.js fonts/cmaps/wasm and the LibreOffice engine
-from `node_modules` into `public/`. It runs automatically before `dev` and `build`. Those copied files are gitignored.
+**Full local version, with Office tools:**
+
+```bash
+npm run dev:full       # http://localhost:5173 with Office tools (first copies the engine into office-assets/)
+npm run build:full     # -> dist-full/
+npm run preview:full   # serves dist-full/ with the production headers (needed for the engine)
+```
+
+`npm run copy-assets` copies pdf.js fonts/cmaps/wasm into `public/` (runs automatically before `dev`/`build`).
+`npm run copy-wasm` does that plus the LibreOffice engine into `office-assets/` (runs automatically for the `:full` scripts).
+All copied files are gitignored.
+
+## Tests
+
+Browser tests drive a real Chrome/Edge (via `playwright-core`) against a production build served with the
+production headers and CSP. Set `CHROME_PATH` if your browser isn't found automatically.
+
+```bash
+npm test               # build lite + run e2e and offline tests
+npm run test:full      # build full + run e2e, office and offline tests (first Office run takes a while)
+node tests/run.mjs --no-build          # test the existing dist/ without rebuilding (add --full for dist-full/)
+```
+
+| File | What it checks |
+| --- | --- |
+| `tests/e2e.mjs` | Every PDF tool and the editor; password-protected, 0-byte and fake (`.txt` renamed) PDFs show errors; the flatten regression (covered word not in `getTextContent()`); a filename with HTML stays text; the right Office card/note for lite vs full; no requests to other origins; no CSP violations |
+| `tests/office.mjs` | Full only: DOCX → PDF, PDF → DOCX (text, special characters, page break), broken files rejected, the 240 MB prompt, cross-origin isolation |
+| `tests/offline.mjs` | Service worker: reloads with the network off and runs merge, PDF → JPG, editor flatten (and Office in full) |
+| `tests/fixtures/` | Small test files. `node tests/make-fixtures.mjs` regenerates most of them |
+| `tests/run.mjs` | Builds, starts `vite preview` with the production headers, runs the suites |
 
 ## Limits
 
@@ -54,7 +99,8 @@ from `node_modules` into `public/`. It runs automatically before `dev` and `buil
   (huge pages are rendered at a lower resolution instead).
 - **Password-protected PDFs are not supported.** You get a clear error message.
 - **Page organizer:** max 500 pages (thumbnails use memory).
-- **Office conversion:** the first use downloads a **~240 MB** engine (you're asked first). It's cached after that.
+- **Office conversion (full version only):** the first use downloads a **~240 MB** engine (you're asked first). It's cached after that.
+  The hosted lite version shows a note instead: use the local full version, or free desktop LibreOffice.
   Fonts are limited to what the engine ships with (Latin, Arabic, Hebrew, …), so CJK documents may show substitute fonts.
 - **PDF → DOCX is text only.** LibreOffice can't save a PDF as Word directly, so the app extracts the text with pdf.js
   (one paragraph per line, one Word page per PDF page) and converts that. Layout, images and fonts are not kept,
@@ -80,20 +126,24 @@ from `node_modules` into `public/`. It runs automatically before `dev` and `buil
 - `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy` are required by the Office engine (SharedArrayBuffer).
 - Deploy with `npm ci` (lockfile) and run `npm audit` before releases.
 
-## Deploy (Vercel)
+## Deploy the lite version (Vercel)
 
-GitHub Pages can't set the COOP/COEP headers, so this project targets Vercel (`vercel.json` holds the headers,
-`npm ci` install and build settings).
+GitHub Pages can't set the COOP/COEP headers, so this project targets Vercel. `vercel.json` already sets
+`npm ci` as the install command, `npm run build` (the **lite** build) as the build command, `dist/` as the output,
+and all security headers.
+
+The lite build stays far below Vercel Hobby's 100 MB per-file limit: `npm run build` prints the largest files
+and fails if any is over 100 MB. The Office engine (`soffice.wasm` alone is ~141 MB) never ends up in `dist/`.
 
 ```bash
+npm run build          # optional local check: see the size list at the end
 npm i -g vercel
-vercel            # first time: log in and link the project
+vercel                 # first time: log in and link the project
 vercel --prod
 ```
 
-⚠ **File size:** `soffice.wasm` is ~147 MB. Vercel lists a **100 MB static-file upload limit on the Hobby plan**
-(1 GB on Pro). If the deploy is rejected, either use a Pro plan, or deploy without the Office tools
-(everything else is small).
+Or connect the GitHub repo in the Vercel dashboard: it picks up `vercel.json` automatically.
+Don't set `VITE_ENABLE_OFFICE` in Vercel's environment variables, or the build would include the engine again.
 
 After deploying, open DevTools → **Console** (no CSP errors) and **Network** (no request sends file data anywhere;
 every request should go to your own domain).

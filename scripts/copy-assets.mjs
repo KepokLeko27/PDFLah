@@ -1,13 +1,21 @@
-// Copies runtime files from node_modules into public/ so they're served from our own origin
-// (no CDN). Runs automatically before `dev` and `build`; safe to run again any time.
-// Files that are already up to date are skipped (the LibreOffice engine is ~250 MB).
+// Copies runtime files from node_modules so they're served from our own origin (no CDN).
+//   node scripts/copy-assets.mjs           -> pdf.js files + service worker into public/
+//   node scripts/copy-assets.mjs --office  -> also the LibreOffice engine into office-assets/
+// office-assets/ is NOT public/: Vite only serves/copies it when VITE_ENABLE_OFFICE=true
+// (see vite.config.js), so the lite build for Vercel never contains the ~240 MB engine.
+// Files that are already up to date are skipped. Safe to run again any time.
 import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
 const nm = (...p) => path.join(root, 'node_modules', ...p);
 const pub = (...p) => path.join(root, 'public', ...p);
+const office = (...p) => path.join(root, 'office-assets', ...p);
 const rel = (p) => path.relative(root, p);
+const withOffice = process.argv.includes('--office');
+
+// Older versions copied the engine into public/, where every build would include it. Remove those.
+for (const old of ['wasm', 'dist']) fs.rmSync(pub(old), { recursive: true, force: true });
 
 function copyFile(src, dest) {
   if (!fs.existsSync(src)) throw new Error(`Missing ${rel(src)}. Did you run npm install?`);
@@ -39,8 +47,10 @@ copyDir(nm('pdfjs-dist', 'wasm'), pub('pdfjs', 'wasm'), (f) => !f.startsWith('qu
 
 // LibreOffice WASM engine (Office <-> PDF). Only the browser files: skip the Node .cjs loaders.
 const lo = (...p) => nm('@matbee', 'libreoffice-converter', ...p);
-copyDir(lo('wasm'), pub('wasm'), (f) => ['soffice.js', 'soffice.wasm', 'soffice.data', 'soffice.worker.js'].includes(f));
-copyDir(lo('dist'), pub('dist'), (f) => f === 'browser.worker.global.js');
+if (withOffice) {
+  copyDir(lo('wasm'), office('wasm'), (f) => ['soffice.js', 'soffice.wasm', 'soffice.data', 'soffice.worker.js'].includes(f));
+  copyDir(lo('dist'), office('dist'), (f) => f === 'browser.worker.global.js');
+}
 
 // Service worker, stamped with the engine version so a new engine replaces the cached one.
 const loVersion = JSON.parse(fs.readFileSync(lo('package.json'), 'utf8')).version;

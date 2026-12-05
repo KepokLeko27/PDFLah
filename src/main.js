@@ -8,7 +8,6 @@ import { splitPdf } from './tools/split.js';
 import { rotatePdf } from './tools/rotate.js';
 import { loadOrganizer, saveOrganized } from './tools/organize.js';
 import * as editor from './tools/editor.js';
-import { officeToPdf, pdfToDocx } from './tools/office.js';
 
 // Phase 2
 initMergeList('merge-file', 'merge-list');
@@ -39,9 +38,14 @@ tool('ed-next', editor.nextPage, edAfter);
 tool('ed-save', editor.saveKeepText, edAfter);
 tool('ed-flatten', editor.saveFlattened, edAfter);
 
-// Phase 5
-tool('office-btn', () => officeToPdf('office-file'));
-tool('pdf2docx-btn', () => pdfToDocx('pdf2docx-file'));
+// Phase 5: Office tools, only in the full build (VITE_ENABLE_OFFICE=true).
+// The flag is replaced at build time, so in the lite build this whole block (and the
+// office.js chunk behind the dynamic import) is dropped from the bundle.
+if (import.meta.env.VITE_ENABLE_OFFICE === 'true') {
+  const office = () => import('./tools/office.js');
+  tool('office-btn', async () => (await office()).officeToPdf('office-file'));
+  tool('pdf2docx-btn', async () => (await office()).pdfToDocx('pdf2docx-file'));
+}
 
 // Offline support (production only: a service worker would fight Vite's hot reload in dev).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

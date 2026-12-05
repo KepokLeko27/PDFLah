@@ -5,14 +5,21 @@
   "type": "module",
   "scripts": {
     "copy-assets": "node scripts/copy-assets.mjs",
-    "copy-wasm": "npm run copy-assets",
+    "copy-wasm": "node scripts/copy-assets.mjs --office",
     "predev": "npm run copy-assets",
     "dev": "vite",
+    "dev:full": "npm run copy-wasm && vite --mode full",
     "prebuild": "npm run copy-assets",
     "build": "vite build",
-    "preview": "vite preview"
+    "postbuild": "node scripts/check-size.mjs dist 100",
+    "build:full": "npm run copy-wasm && vite build --mode full --outDir dist-full && node scripts/check-size.mjs dist-full 1000",
+    "preview": "vite preview",
+    "preview:full": "vite preview --mode full --outDir dist-full",
+    "test": "node tests/run.mjs",
+    "test:full": "node tests/run.mjs --full"
   },
   "devDependencies": {
+    "playwright-core": "^1.65.2",
     "vite": "^8.4.0"
   },
   "dependencies": {
