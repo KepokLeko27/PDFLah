@@ -1,17 +1,39 @@
 // Only wiring here: each button -> a tool function. Logic lives in src/tools/ and src/lib/.
 import './style.css';
-import { tool, setStatus, checkSize } from './lib/ui.js';
-import { openPdf } from './lib/pdfjs.js';
+import { tool } from './lib/ui.js';
+import { initMergeList, mergePdfs } from './tools/merge.js';
+import { imagesToPdf } from './tools/img2pdf.js';
+import { pdfToJpgs } from './tools/pdf2img.js';
+import { splitPdf } from './tools/split.js';
+import { rotatePdf } from './tools/rotate.js';
+import { loadOrganizer, saveOrganized } from './tools/organize.js';
+import * as editor from './tools/editor.js';
 
-// Phase 1 smoke test: open a PDF with pdf.js and show its page count.
-tool('info-btn', async () => {
-  const file = document.getElementById('info-file').files[0];
-  checkSize(file);
-  setStatus(`Reading ${file.name}…`);
-  const pdf = await openPdf(new Uint8Array(await file.arrayBuffer()));
-  try {
-    setStatus(`${file.name}: ${pdf.numPages} page(s)`);
-  } finally {
-    await pdf.destroy(); // free the worker's memory
-  }
+// Phase 2
+initMergeList('merge-file', 'merge-list');
+tool('merge-btn', mergePdfs);
+tool('img-btn', () => imagesToPdf('img-file'));
+tool('pdf2img-btn', () => pdfToJpgs('pdf2img-file'));
+
+// Phase 3
+tool('split-btn', () => splitPdf('split-file'));
+tool('rotate-btn', () => rotatePdf('rotate-file', 'rotate-angle'));
+tool('org-load', () => loadOrganizer('org-file', 'org-grid'));
+tool('org-save', saveOrganized);
+
+// Phase 4
+editor.initEditor({
+  bg: 'ed-bg', fabric: 'ed-fabric', stageWrap: 'ed-wrap', pageLabel: 'ed-page',
+  text: 'ed-text', draw: 'ed-draw', cover: 'ed-cover', del: 'ed-del',
+  prev: 'ed-prev', next: 'ed-next', save: 'ed-save', flatten: 'ed-flatten',
 });
+const edAfter = { after: editor.refreshButtons };
+tool('ed-load', () => editor.loadEditor('ed-file'), edAfter);
+tool('ed-text', editor.addText, edAfter);
+tool('ed-draw', editor.toggleDraw, edAfter);
+tool('ed-cover', editor.addCoverBox, edAfter);
+tool('ed-del', editor.deleteSelected, edAfter);
+tool('ed-prev', editor.prevPage, edAfter);
+tool('ed-next', editor.nextPage, edAfter);
+tool('ed-save', editor.saveKeepText, edAfter);
+tool('ed-flatten', editor.saveFlattened, edAfter);

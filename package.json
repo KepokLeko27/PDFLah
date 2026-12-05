@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "copy-assets": "node scripts/copy-assets.mjs",
+    "predev": "npm run copy-assets",
     "dev": "vite",
+    "prebuild": "npm run copy-assets",
     "build": "vite build",
     "preview": "vite preview"
   },

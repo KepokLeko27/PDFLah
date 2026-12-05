@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
     <title>LocalPDF Suite</title>
   </head>
   <body>
@@ -15,13 +16,99 @@
     <div id="status" role="status" aria-live="polite"></div>
 
     <main class="tools">
-      <!-- Phase 1 smoke test: checks that the helpers and the pdf.js worker work. -->
       <section class="card">
-        <h2>PDF info</h2>
-        <input type="file" id="info-file" accept="application/pdf,.pdf" />
-        <button id="info-btn" type="button">Read page count</button>
+        <h2>Merge PDFs</h2>
+        <label>Choose 2 or more PDFs <input type="file" id="merge-file" accept="application/pdf,.pdf" multiple /></label>
+        <ol id="merge-list" class="file-list"></ol>
+        <button id="merge-btn" type="button">Merge &amp; download</button>
+      </section>
+
+      <section class="card">
+        <h2>JPG / PNG → PDF</h2>
+        <label>Choose images <input type="file" id="img-file" accept="image/png,image/jpeg" multiple /></label>
+        <button id="img-btn" type="button">Convert to PDF</button>
+      </section>
+
+      <section class="card">
+        <h2>PDF → JPG (ZIP)</h2>
+        <label>Choose a PDF <input type="file" id="pdf2img-file" accept="application/pdf,.pdf" /></label>
+        <button id="pdf2img-btn" type="button">Convert to JPGs</button>
+      </section>
+
+      <section class="card">
+        <h2>Split PDF</h2>
+        <label>Choose a PDF <input type="file" id="split-file" accept="application/pdf,.pdf" /></label>
+        <button id="split-btn" type="button">Split into pages (ZIP)</button>
+      </section>
+
+      <section class="card">
+        <h2>Rotate PDF</h2>
+        <label>Choose a PDF <input type="file" id="rotate-file" accept="application/pdf,.pdf" /></label>
+        <label>Angle (clockwise)
+          <select id="rotate-angle">
+            <option value="90">90°</option>
+            <option value="180">180°</option>
+            <option value="270">270°</option>
+          </select>
+        </label>
+        <button id="rotate-btn" type="button">Rotate all pages</button>
+      </section>
+
+      <section class="card">
+        <h2>Office → PDF <small>(experimental)</small></h2>
+        <label>Choose a DOCX / XLSX / PPTX
+          <input type="file" id="office-file" accept=".docx,.xlsx,.pptx,.doc,.xls,.ppt,.odt,.ods,.odp" />
+        </label>
+        <button id="office-btn" type="button">Convert to PDF</button>
+        <hr />
+        <label>Choose a PDF <input type="file" id="pdf2docx-file" accept="application/pdf,.pdf" /></label>
+        <button id="pdf2docx-btn" type="button">PDF → DOCX</button>
+        <p class="note">PDF → DOCX is experimental: the layout may become text boxes.
+          The first Office conversion downloads a ~240 MB engine (once, then cached).</p>
+      </section>
+
+      <section class="card wide">
+        <h2>Delete / reorder pages</h2>
+        <div class="row">
+          <input type="file" id="org-file" accept="application/pdf,.pdf" />
+          <button id="org-load" type="button">Show pages</button>
+          <button id="org-save" type="button">Save new PDF</button>
+        </div>
+        <div id="org-grid" class="thumb-grid"></div>
+      </section>
+
+      <section class="card wide">
+        <h2>Edit PDF</h2>
+        <div class="row">
+          <input type="file" id="ed-file" accept="application/pdf,.pdf" />
+          <button id="ed-load" type="button">Open in editor</button>
+        </div>
+        <div class="row toolbar" role="toolbar" aria-label="Editor tools">
+          <button id="ed-text" type="button" class="secondary">Add text</button>
+          <button id="ed-draw" type="button" class="secondary" aria-pressed="false">Draw / Sign</button>
+          <button id="ed-cover" type="button" class="secondary" title="White box that hides content visually">Cover box</button>
+          <button id="ed-del" type="button" class="secondary">Delete selected</button>
+          <span class="spacer"></span>
+          <button id="ed-prev" type="button" class="secondary" aria-label="Previous page">◀</button>
+          <span id="ed-page">No PDF loaded</span>
+          <button id="ed-next" type="button" class="secondary" aria-label="Next page">▶</button>
+        </div>
+        <div id="ed-wrap" class="stage-wrap">
+          <div class="stage">
+            <canvas id="ed-bg"></canvas>
+            <canvas id="ed-fabric"></canvas>
+          </div>
+        </div>
+        <div class="row">
+          <button id="ed-save" type="button">Download (keeps text selectable)</button>
+          <button id="ed-flatten" type="button">Flatten &amp; Download (secure)</button>
+        </div>
+        <p class="note">⚠ A Cover box only hides content visually with the first download: the text underneath can
+          still be copied. Use “Flatten &amp; Download” to turn edited pages into images so it is really gone.</p>
       </section>
     </main>
+
+    <footer>No uploads, no tracking. All processing happens on this device.</footer>
 
     <script type="module" src="/src/main.js"></script>
   </body>
