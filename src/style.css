@@ -388,3 +388,20 @@ button.mini:disabled { opacity: 0.3; cursor: not-allowed; }
   .facts div + div { border-left: 0; border-top: var(--rule-box) solid var(--color-ink); }
   .facts dd { margin: 0; overflow-wrap: normal; }
 }
+
+/* ---------- author credit: @akmalmahazan ---------- */
+.brand { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2xs) var(--space-sm); }
+.byline {
+  display: inline-flex; align-items: center;
+  min-height: 44px;
+  font-size: var(--text-sm); font-weight: 600;
+  color: var(--color-muted);
+  text-decoration: none;
+}
+.footer-brand { display: grid; gap: var(--space-sm); }
+.signature { font: 700 var(--text-xl)/1.1 var(--font-display); text-transform: uppercase; }
+.signature a { text-transform: none; text-decoration-thickness: 3px; text-underline-offset: 5px; } /* a handle is shown exactly as typed */
+@media (hover: hover) and (pointer: fine) {
+  .byline:hover { color: var(--color-ink); text-decoration: underline; text-decoration-thickness: 2px; }
+  .signature a:hover { text-decoration-thickness: 5px; }
+}
