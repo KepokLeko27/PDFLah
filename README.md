@@ -1,4 +1,4 @@
-# LocalPDF Suite
+# PDFLah!
 
 A PDF converter and editor that runs **100% in your browser**.
 
@@ -179,3 +179,11 @@ every request should go to your own domain).
 Vite (vanilla JS) · [pdf-lib](https://pdf-lib.js.org) · [pdf.js](https://mozilla.github.io/pdf.js/) ·
 [JSZip](https://stuk.github.io/jszip/) · [Fabric.js 7](https://fabricjs.com) ·
 [@matbee/libreoffice-converter](https://www.npmjs.com/package/@matbee/libreoffice-converter) (LibreOffice WASM, MPL-2.0)
+· [Jost](https://fontsource.org/fonts/jost) and [Karla](https://fontsource.org/fonts/karla) (SIL OFL, bundled from npm and served from the site itself)
+
+## Design
+
+A workshop look: putty paper, ink rules that box each tool, Jost capitals for heads and Karla for instructions.
+Three flat colours each mean one tool group, everywhere they appear: **blue = Convert**, **yellow = Pages**,
+**red = Edit**. All colours and fonts are tokens at the top of `src/style.css`. Text contrast is WCAG AA or better
+(body 11.5:1, labels 5.9:1, light text on blue 6.7:1 and on red 5.9:1).

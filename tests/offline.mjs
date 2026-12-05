@@ -26,7 +26,7 @@ if (FULL) {
 
 await ctx.setOffline(true);
 await page.reload();
-ok((await page.title()) === 'LocalPDF Suite', 'app loads with no network');
+ok((await page.title()) === 'PDFLah!', 'app loads with no network');
 
 await page.setInputFiles('#merge-file', [fx('a3.pdf'), fx('b2.pdf')]);
 ok(!!(await runTool(page, 'merge-btn')), 'offline: merge — ' + (await status()));

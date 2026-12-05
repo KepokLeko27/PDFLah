@@ -1,4 +1,8 @@
 // Only wiring here: each button -> a tool function. Logic lives in src/tools/ and src/lib/.
+// Fonts are bundled from npm (@fontsource) and served from our own origin: no Google Fonts, no CDN.
+import '@fontsource/jost/latin-700.css';
+import '@fontsource/karla/latin-400.css';
+import '@fontsource/karla/latin-600.css';
 import './style.css';
 import { tool } from './lib/ui.js';
 import { initMergeList, mergePdfs } from './tools/merge.js';

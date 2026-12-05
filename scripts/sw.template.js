@@ -4,8 +4,8 @@
 // with FileReader/arrayBuffer in the page and never fetched.
 // The build (vite.config.js, sw-precache) fills in PRECACHE with every app file and gives APP_CACHE a
 // name that changes with the file list, so each deploy gets a fresh, complete cache.
-const APP_CACHE = 'localpdf-app-v1';
-const ENGINE_CACHE = 'localpdf-engine-__ENGINE_VERSION__'; // new engine version -> fresh cache
+const APP_CACHE = 'pdflah-app-v1';
+const ENGINE_CACHE = 'pdflah-engine-__ENGINE_VERSION__'; // new engine version -> fresh cache
 const PRECACHE = [/*__PRECACHE__*/];
 
 self.addEventListener('install', (e) => {

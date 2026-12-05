@@ -2,155 +2,272 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
-    <title>LocalPDF Suite</title>
+    <meta name="description" content="Free PDF tools that run in your browser. Merge, split, convert and edit PDFs without uploading anything." />
+    <meta name="theme-color" content="#cfc6b6" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>PDFLah!</title>
   </head>
   <body>
-    <header>
-      <h1>LocalPDF Suite</h1>
-      <p class="tagline">Everything runs in your browser. Your files never leave your device.</p>
+    <a class="skip" href="#convert">Skip to the tools</a>
+
+    <header class="nav">
+      <div class="wrap nav-inner">
+        <a class="wordmark" href="#top" aria-label="PDFLah! home"><span>PDF</span><span class="lah">LAH!</span></a>
+        <nav aria-label="Tool groups">
+          <a href="#convert"><span class="chip chip--convert" aria-hidden="true"></span>Convert</a>
+          <a href="#pages"><span class="chip chip--pages" aria-hidden="true"></span>Pages</a>
+          <a href="#edit"><span class="chip chip--edit" aria-hidden="true"></span>Edit</a>
+        </nav>
+      </div>
     </header>
 
-    <div id="status" role="status" aria-live="polite"></div>
-
-    <main class="tools">
-      <section class="card">
-        <h2>Merge PDFs</h2>
-        <label>Choose 2 or more PDFs <input type="file" id="merge-file" accept="application/pdf,.pdf" multiple /></label>
-        <ol id="merge-list" class="file-list"></ol>
-        <button id="merge-btn" type="button">Merge &amp; download</button>
-      </section>
-
-      <section class="card">
-        <h2>JPG / PNG → PDF</h2>
-        <label>Choose images <input type="file" id="img-file" accept="image/png,image/jpeg" multiple /></label>
-        <button id="img-btn" type="button">Convert to PDF</button>
-      </section>
-
-      <section class="card">
-        <h2>PDF → JPG (ZIP)</h2>
-        <label>Choose a PDF <input type="file" id="pdf2img-file" accept="application/pdf,.pdf" /></label>
-        <button id="pdf2img-btn" type="button">Convert to JPGs</button>
-      </section>
-
-      <section class="card">
-        <h2>Split PDF</h2>
-        <label>Choose a PDF <input type="file" id="split-file" accept="application/pdf,.pdf" /></label>
-        <button id="split-btn" type="button">Split into pages (ZIP)</button>
-      </section>
-
-      <section class="card">
-        <h2>Rotate PDF</h2>
-        <label>Choose a PDF <input type="file" id="rotate-file" accept="application/pdf,.pdf" /></label>
-        <label>Angle (clockwise)
-          <select id="rotate-angle">
-            <option value="90">90°</option>
-            <option value="180">180°</option>
-            <option value="270">270°</option>
-          </select>
-        </label>
-        <button id="rotate-btn" type="button">Rotate all pages</button>
-      </section>
-
-      <section class="card">
-        <h2>PDF → Word / PowerPoint / Excel</h2>
-        <label>Choose a PDF <input type="file" id="p2o-file" accept="application/pdf,.pdf" /></label>
-        <label>Word layout
-          <select id="p2o-mode">
-            <option value="layout">Keep layout (looks the same, text in place)</option>
-            <option value="flow">Editable text (flowing paragraphs)</option>
-          </select>
-        </label>
-        <div class="row">
-          <button id="p2o-word" type="button">To Word</button>
-          <button id="p2o-ppt" type="button">To PowerPoint</button>
-          <button id="p2o-excel" type="button">To Excel</button>
+    <main id="top">
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <div class="hero-text">
+          <h1 id="hero-title">Your PDFs, sorted here lah.</h1>
+          <p class="lede">Merge, convert and edit right in your browser. Nothing gets uploaded.</p>
+          <dl class="facts">
+            <div><dt>Files uploaded</dt><dd>0</dd></div>
+            <div><dt>Per file, up to</dt><dd>100 MB</dd></div>
+            <div><dt>After first visit</dt><dd>Offline</dd></div>
+          </dl>
         </div>
-        <p class="note">Fonts, sizes, colours and positions are kept. Lines, tables and pictures become a background
-          image behind the text. The writing looks the same when the fonts are installed on the computer opening the file.</p>
+        <ul class="groups" aria-label="Tool groups">
+          <li>
+            <a class="group group--convert" href="#convert">
+              <span class="group-list">Images, Word, PowerPoint, Excel</span>
+              <span class="group-name">Convert</span>
+            </a>
+          </li>
+          <li>
+            <a class="group group--pages" href="#pages">
+              <span class="group-list">Merge, split, rotate, reorder</span>
+              <span class="group-name">Pages</span>
+            </a>
+          </li>
+          <li>
+            <a class="group group--edit" href="#edit">
+              <span class="group-list">Text, signature, cover box</span>
+              <span class="group-name">Edit</span>
+            </a>
+          </li>
+        </ul>
       </section>
 
-      <!-- office:full -->
-      <section class="card">
-        <h2>Office → PDF / other formats</h2>
-        <label>Choose a document
-          <input type="file" id="office-file" accept=".docx,.xlsx,.pptx,.doc,.xls,.ppt,.odt,.ods,.odp,.rtf,.txt,.csv" />
-        </label>
-        <label>Convert to
-          <select id="office-format">
-            <option value="pdf">PDF</option>
-            <option value="docx">Word (DOCX)</option>
-            <option value="odt">OpenDocument Text (ODT)</option>
-            <option value="rtf">RTF</option>
-            <option value="xlsx">Excel (XLSX)</option>
-            <option value="ods">OpenDocument Spreadsheet (ODS)</option>
-            <option value="csv">CSV</option>
-            <option value="pptx">PowerPoint (PPTX)</option>
-            <option value="odp">OpenDocument Presentation (ODP)</option>
-            <option value="png">Image of first page (PNG)</option>
-          </select>
-        </label>
-        <label>Fonts used in the document (optional, .ttf / .otf)
-          <input type="file" id="office-fonts" accept=".ttf,.otf,font/ttf,font/otf" multiple />
-        </label>
-        <button id="office-btn" type="button">Convert</button>
-        <p id="office-fonts-info" class="note">Common fonts are built in: Calibri, Cambria, Arial, Times New Roman and Courier
-          have exact-width replacements. For anything else (e.g. Aptos, Segoe UI, Georgia), add the font files here
-          (on Windows: C:\Windows\Fonts) so the writing comes out the same. The first conversion downloads a ~240 MB
-          engine (once, then cached).</p>
-      </section>
-      <!-- /office:full -->
-      <!-- office:lite -->
-      <section class="card" id="office-note">
-        <h2>Office ↔ PDF</h2>
-        <p class="note">Office conversion is available in the local version, or use free desktop LibreOffice.</p>
-      </section>
-      <!-- /office:lite -->
+      <div class="wrap status-wrap">
+        <div id="status" role="status" aria-live="polite"></div>
+      </div>
 
-      <section class="card wide">
-        <h2>Delete / reorder pages</h2>
-        <div class="row">
-          <input type="file" id="org-file" accept="application/pdf,.pdf" />
-          <button id="org-load" type="button">Show pages</button>
-          <button id="org-save" type="button">Save new PDF</button>
+      <!-- ===================== CONVERT ===================== -->
+      <section id="convert" class="group-section wrap" aria-labelledby="convert-title">
+        <div class="section-head">
+          <span class="bar bar--convert" aria-hidden="true"></span>
+          <h2 id="convert-title">Convert</h2>
+          <p>Turn PDFs into images or Office files, and back again.</p>
         </div>
-        <div id="org-grid" class="thumb-grid"></div>
+
+        <div class="cells">
+          <section class="cell cell--wide" aria-labelledby="p2o-title">
+            <h3 id="p2o-title">PDF to Word, PowerPoint or Excel</h3>
+            <p class="hint">Keeps the fonts, sizes, colours and where every line sits.</p>
+            <label class="field">PDF file
+              <input type="file" id="p2o-file" accept="application/pdf,.pdf" />
+            </label>
+            <label class="field">Word layout
+              <select id="p2o-mode">
+                <option value="layout">Keep layout (looks the same, text in place)</option>
+                <option value="flow">Editable text (flowing paragraphs)</option>
+              </select>
+            </label>
+            <div class="actions">
+              <button id="p2o-word" type="button" class="btn btn--primary">To Word</button>
+              <button id="p2o-ppt" type="button" class="btn">To PowerPoint</button>
+              <button id="p2o-excel" type="button" class="btn">To Excel</button>
+            </div>
+            <p class="note">Lines, tables and pictures become one image behind the text. The writing matches when the
+              same fonts are installed on the computer that opens the file.</p>
+          </section>
+
+          <section class="cell" aria-labelledby="img-title">
+            <h3 id="img-title">JPG or PNG to PDF</h3>
+            <p class="hint">One page per image, sized to the image.</p>
+            <label class="field">Images
+              <input type="file" id="img-file" accept="image/png,image/jpeg" multiple />
+            </label>
+            <div class="actions"><button id="img-btn" type="button" class="btn btn--primary">Make the PDF</button></div>
+          </section>
+
+          <section class="cell" aria-labelledby="pdf2img-title">
+            <h3 id="pdf2img-title">PDF to JPG</h3>
+            <p class="hint">Every page as a sharp JPG, zipped.</p>
+            <label class="field">PDF file
+              <input type="file" id="pdf2img-file" accept="application/pdf,.pdf" />
+            </label>
+            <div class="actions"><button id="pdf2img-btn" type="button" class="btn btn--primary">Save the JPGs</button></div>
+          </section>
+
+          <!-- office:full -->
+          <section class="cell cell--wide" aria-labelledby="office-title">
+            <h3 id="office-title">Office to PDF and other formats</h3>
+            <p class="hint">Word, Excel, PowerPoint and OpenDocument files, converted on this device.</p>
+            <div class="split">
+              <label class="field">Document
+                <input type="file" id="office-file" accept=".docx,.xlsx,.pptx,.doc,.xls,.ppt,.odt,.ods,.odp,.rtf,.txt,.csv" />
+              </label>
+              <label class="field">Convert to
+                <select id="office-format">
+                  <option value="pdf">PDF</option>
+                  <option value="docx">Word (DOCX)</option>
+                  <option value="odt">OpenDocument Text (ODT)</option>
+                  <option value="rtf">RTF</option>
+                  <option value="xlsx">Excel (XLSX)</option>
+                  <option value="ods">OpenDocument Spreadsheet (ODS)</option>
+                  <option value="csv">CSV</option>
+                  <option value="pptx">PowerPoint (PPTX)</option>
+                  <option value="odp">OpenDocument Presentation (ODP)</option>
+                  <option value="png">Image of first page (PNG)</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">Extra fonts (optional, .ttf or .otf)
+              <input type="file" id="office-fonts" accept=".ttf,.otf,font/ttf,font/otf" multiple />
+            </label>
+            <div class="actions"><button id="office-btn" type="button" class="btn btn--primary">Convert</button></div>
+            <p id="office-fonts-info" class="note">Calibri, Cambria, Arial, Times New Roman and Courier have exact-width
+              stand-ins built in. For other fonts (Aptos, Segoe UI, Georgia) add the font files, found in C:\Windows\Fonts
+              on Windows. The first conversion downloads a 240 MB engine once, then it is cached.</p>
+          </section>
+          <!-- /office:full -->
+          <!-- office:lite -->
+          <section class="cell cell--wide" id="office-note" aria-labelledby="office-note-title">
+            <h3 id="office-note-title">Office to PDF</h3>
+            <p class="note">Office conversion is available in the local version, or use free desktop LibreOffice.</p>
+          </section>
+          <!-- /office:lite -->
+        </div>
       </section>
 
-      <section class="card wide">
-        <h2>Edit PDF</h2>
-        <div class="row">
-          <input type="file" id="ed-file" accept="application/pdf,.pdf" />
-          <button id="ed-load" type="button">Open in editor</button>
+      <!-- ===================== PAGES ===================== -->
+      <section id="pages" class="group-section wrap" aria-labelledby="pages-title">
+        <div class="section-head">
+          <span class="bar bar--pages" aria-hidden="true"></span>
+          <h2 id="pages-title">Pages</h2>
+          <p>Put PDFs together, pull them apart, turn and reorder pages.</p>
         </div>
-        <div class="row toolbar" role="toolbar" aria-label="Editor tools">
-          <button id="ed-text" type="button" class="secondary">Add text</button>
-          <button id="ed-draw" type="button" class="secondary" aria-pressed="false">Draw / Sign</button>
-          <button id="ed-cover" type="button" class="secondary" title="White box that hides content visually">Cover box</button>
-          <button id="ed-del" type="button" class="secondary">Delete selected</button>
-          <span class="spacer"></span>
-          <button id="ed-prev" type="button" class="secondary" aria-label="Previous page">◀</button>
-          <span id="ed-page">No PDF loaded</span>
-          <button id="ed-next" type="button" class="secondary" aria-label="Next page">▶</button>
+
+        <div class="cells">
+          <section class="cell" aria-labelledby="merge-title">
+            <h3 id="merge-title">Merge PDFs</h3>
+            <p class="hint">Two or more files into one. Reorder before merging.</p>
+            <label class="field">PDF files
+              <input type="file" id="merge-file" accept="application/pdf,.pdf" multiple />
+            </label>
+            <ol id="merge-list" class="file-list"></ol>
+            <div class="actions"><button id="merge-btn" type="button" class="btn btn--primary">Merge and save</button></div>
+          </section>
+
+          <section class="cell" aria-labelledby="split-title">
+            <h3 id="split-title">Split PDF</h3>
+            <p class="hint">Every page as its own PDF, zipped.</p>
+            <label class="field">PDF file
+              <input type="file" id="split-file" accept="application/pdf,.pdf" />
+            </label>
+            <div class="actions"><button id="split-btn" type="button" class="btn btn--primary">Split into pages</button></div>
+          </section>
+
+          <section class="cell" aria-labelledby="rotate-title">
+            <h3 id="rotate-title">Rotate PDF</h3>
+            <p class="hint">Turns every page clockwise.</p>
+            <label class="field">PDF file
+              <input type="file" id="rotate-file" accept="application/pdf,.pdf" />
+            </label>
+            <label class="field">Angle
+              <select id="rotate-angle">
+                <option value="90">90°</option>
+                <option value="180">180°</option>
+                <option value="270">270°</option>
+              </select>
+            </label>
+            <div class="actions"><button id="rotate-btn" type="button" class="btn btn--primary">Rotate all pages</button></div>
+          </section>
+
+          <section class="cell cell--wide" aria-labelledby="org-title">
+            <h3 id="org-title">Delete or reorder pages</h3>
+            <p class="hint">Drag the thumbnails (or use the arrows), remove what you don’t need, save a new PDF.</p>
+            <div class="inline">
+              <label class="field">PDF file
+                <input type="file" id="org-file" accept="application/pdf,.pdf" />
+              </label>
+              <div class="actions">
+                <button id="org-load" type="button" class="btn btn--primary">Show pages</button>
+                <button id="org-save" type="button" class="btn">Save new PDF</button>
+              </div>
+            </div>
+            <div id="org-grid" class="thumb-grid"></div>
+          </section>
         </div>
-        <div id="ed-wrap" class="stage-wrap">
-          <div class="stage">
-            <canvas id="ed-bg"></canvas>
-            <canvas id="ed-fabric"></canvas>
-          </div>
+      </section>
+
+      <!-- ===================== EDIT ===================== -->
+      <section id="edit" class="group-section wrap" aria-labelledby="edit-title">
+        <div class="section-head">
+          <span class="bar bar--edit" aria-hidden="true"></span>
+          <h2 id="edit-title">Edit</h2>
+          <p>Write on a page, sign it, or cover something up.</p>
         </div>
-        <div class="row">
-          <button id="ed-save" type="button">Download (keeps text selectable)</button>
-          <button id="ed-flatten" type="button">Flatten &amp; Download (secure)</button>
+
+        <div class="cells">
+          <section class="cell cell--wide" aria-labelledby="ed-title">
+            <h3 id="ed-title" class="visually-hidden">Edit PDF</h3>
+            <div class="inline">
+              <label class="field">PDF file
+                <input type="file" id="ed-file" accept="application/pdf,.pdf" />
+              </label>
+              <div class="actions"><button id="ed-load" type="button" class="btn btn--primary">Open in editor</button></div>
+            </div>
+            <div class="toolbar" role="toolbar" aria-label="Editor tools">
+              <button id="ed-text" type="button" class="btn btn--tool">Add text</button>
+              <button id="ed-draw" type="button" class="btn btn--tool" aria-pressed="false">Draw or sign</button>
+              <button id="ed-cover" type="button" class="btn btn--tool" title="White box that hides content visually">Cover box</button>
+              <button id="ed-del" type="button" class="btn btn--tool">Delete selected</button>
+              <span class="spacer"></span>
+              <button id="ed-prev" type="button" class="btn btn--tool btn--icon" aria-label="Previous page">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg>
+              </button>
+              <span id="ed-page" class="page-count">No PDF loaded</span>
+              <button id="ed-next" type="button" class="btn btn--tool btn--icon" aria-label="Next page">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg>
+              </button>
+            </div>
+            <div id="ed-wrap" class="stage-wrap">
+              <div class="stage">
+                <canvas id="ed-bg"></canvas>
+                <canvas id="ed-fabric"></canvas>
+              </div>
+            </div>
+            <div class="actions">
+              <button id="ed-save" type="button" class="btn">Save (text stays selectable)</button>
+              <button id="ed-flatten" type="button" class="btn btn--primary">Flatten and save (secure)</button>
+            </div>
+            <p class="note note--warn"><strong>Covering is not deleting.</strong> With a normal save, text under a cover box
+              can still be copied. Use “Flatten and save” to turn edited pages into images so it is really gone.</p>
+          </section>
         </div>
-        <p class="note">⚠ A Cover box only hides content visually with the first download: the text underneath can
-          still be copied. Use “Flatten &amp; Download” to turn edited pages into images so it is really gone.</p>
       </section>
     </main>
 
-    <footer>No uploads, no tracking. All processing happens on this device.</footer>
+    <footer class="footer">
+      <div class="wrap footer-inner">
+        <p class="wordmark wordmark--big" aria-hidden="true"><span>PDF</span><span class="lah">LAH!</span></p>
+        <div class="footer-text">
+          <p><strong>No uploads, no tracking.</strong> Every tool runs in this browser tab. Your files are read on
+            your device and the results are saved straight back to it.</p>
+          <p class="credits">Built on pdf.js, pdf-lib, Fabric.js, JSZip and LibreOffice. Fonts: Jost and Karla (SIL Open Font License).</p>
+        </div>
+      </div>
+    </footer>
 
     <script type="module" src="/src/main.js"></script>
   </body>

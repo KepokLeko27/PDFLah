@@ -100,7 +100,7 @@ const swPrecache = {
     const version = String(files.join('|').split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) >>> 0);
     const sw = fs.readFileSync(swFile, 'utf8')
       .replace('[/*__PRECACHE__*/]', JSON.stringify(['./', ...files.filter((f) => f !== 'index.html')]))
-      .replace("'localpdf-app-v1'", `'localpdf-app-${version}'`);
+      .replace("'pdflah-app-v1'", `'pdflah-app-${version}'`);
     fs.writeFileSync(swFile, sw);
   },
 };

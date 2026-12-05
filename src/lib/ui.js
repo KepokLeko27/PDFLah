@@ -11,6 +11,7 @@ export function setStatus(msg) {
     return;
   }
   statusBox.style.display = 'block';
+  statusBox.dataset.kind = /^Error\b/.test(msg) ? 'error' : 'info'; // errors get the inverted ink style
   statusBox.textContent = msg;
 }
 

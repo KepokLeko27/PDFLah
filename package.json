@@ -1,5 +1,5 @@
 {
-  "name": "local-pdf-suite",
+  "name": "pdflah",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -23,6 +23,8 @@
     "vite": "^8.4.0"
   },
   "dependencies": {
+    "@fontsource/jost": "^5.3.0",
+    "@fontsource/karla": "^5.3.0",
     "@matbee/libreoffice-converter": "^2.7.2",
     "fabric": "^7.4.0",
     "jszip": "^3.10.2",
