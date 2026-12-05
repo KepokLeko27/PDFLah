@@ -26,7 +26,7 @@ Pure JavaScript, no engine download. For every piece of text, pdf.js gives the e
 **real font name** embedded in the PDF (e.g. `ABCDEF+Cambria-Bold` → Cambria, bold). The text colour is measured
 from the rendered page. The output files are written directly as Office XML:
 
-- **Word, "Keep layout"** (default): every line is placed at its exact spot on the page, in its own font and size.
+- **Word, "Keep layout"** (default): every line is a normal paragraph (no text boxes) placed at its exact spot on the page, in its own font and size.
   Lines, shapes, table borders, images and rotated text become one picture behind the text, so the page looks the same
   and the text is still real, editable text. Best for "make it look identical".
 - **Word, "Editable text"**: lines are joined into normal paragraphs that re-flow when you edit. Same fonts and spacing,

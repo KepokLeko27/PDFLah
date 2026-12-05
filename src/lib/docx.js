@@ -1,6 +1,6 @@
 // DOCX writer for PDF -> Word.
 //   "layout" mode: every page keeps its exact look. Non-text content is a background picture,
-//                  each text line is real Word text in a frame at its exact position.
+//                  each text line is an ordinary paragraph placed at its exact position (no text frames).
 //   "flow" mode:   normal flowing paragraphs (easy to edit), keeping fonts, sizes and colours.
 import JSZip from 'jszip';
 import { esc, XML_HEAD, NS, REL, rels, contentTypes, pt2twip, pt2emu } from './ooxml.js';
@@ -37,28 +37,74 @@ function backgroundXml(page, relId, n) {
     '</pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
 }
 
-// Line box used for frames: exact height, baseline at a known offset from the top.
+// Exact line height (x font size), and where Word puts the baseline inside an "exact" line:
+// ~79.75% of the line height, whatever the font (measured by round-tripping through Word:
+// PDF -> DOCX -> Word's own PDF export).
 const LINE = 1.2;
 const WORD_BASELINE = 0.7975;
 
+// A line pinned at an absolute spot. Only used as a fallback (Word shows a frame's outline while you edit it).
+function frameXml(line, extraPPr = '') {
+  return line.segments.map((seg, i) => {
+    const lineH = seg.size * LINE;
+    const top = seg.y - lineH * WORD_BASELINE;
+    return '<w:p><w:pPr>' +
+      `<w:framePr w:hSpace="0" w:vSpace="0" w:wrap="around" w:hAnchor="page" w:vAnchor="page" w:x="${pt2twip(seg.x)}" w:y="${pt2twip(Math.max(0, top))}"/>` +
+      `<w:spacing w:before="0" w:after="0" w:line="${pt2twip(lineH)}" w:lineRule="exact"/><w:ind w:left="0" w:right="0"/>` +
+      (i === line.segments.length - 1 ? extraPPr : '') + '</w:pPr>' + seg.runs.map((r) => runXml(r)).join('') + '</w:p>';
+  }).join('');
+}
+
+// "layout" mode: one ordinary paragraph per line (no frames, so it edits like a normal document).
+// Each line's left indent and "space before" are computed so its baseline lands exactly where it was in the
+// PDF; several pieces on one line (bullet + text, table columns) are separated by tab stops at their positions.
+// Lines that would need a negative space before (two columns with offset baselines) fall back to a frame.
+function layoutMargins(page) {
+  const xs = page.lines.flatMap((l) => l.segments.map((s) => s.x));
+  return { t: 0, r: 0, b: 0, l: xs.length ? Math.max(0, Math.min(...xs)) : 36 };
+}
+
 function layoutPage(page, bgRelId, n, isLast) {
-  let xml = '';
-  for (const line of page.lines) {
-    for (const seg of line.segments) {
-      const lineH = seg.size * LINE;
-      // Word puts the baseline of an "exact" line at ~79.75% of the line height, whatever the font
-      // (measured by round-tripping through Word: PDF -> DOCX -> Word's own PDF export).
-      const top = seg.y - lineH * WORD_BASELINE;
-      xml += '<w:p><w:pPr>' +
-        `<w:framePr w:hSpace="0" w:vSpace="0" w:wrap="around" w:hAnchor="page" w:vAnchor="page" w:x="${pt2twip(seg.x)}" w:y="${pt2twip(Math.max(0, top))}"/>` +
-        `<w:spacing w:before="0" w:after="0" w:line="${pt2twip(lineH)}" w:lineRule="exact"/><w:ind w:left="0" w:right="0"/>` +
-        '</w:pPr>' + seg.runs.map((r) => runXml(r)).join('') + '</w:p>';
-    }
-  }
-  // One flow paragraph per page: carries the background picture and the page (section) settings.
+  const lines = page.lines;
+  const margins = layoutMargins(page);
+  const left = margins.l;
   const bg = bgRelId ? backgroundXml(page, bgRelId, n) : '';
-  const anchor = `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>${isLast ? '' : sectPr(page)}</w:pPr>${bg}<w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:t></w:t></w:r></w:p>`;
-  return xml + anchor;
+  const pageSect = isLast ? '' : sectPr(page, margins);
+
+  // Decide paragraph vs frame first, so we know which paragraph is the page's last one (it carries the section).
+  let prevY = null, prevSpacing = 0;
+  const items = lines.map((line) => {
+    const spacing = line.size * LINE;
+    const before = prevY === null
+      ? line.y - WORD_BASELINE * spacing
+      : line.y - prevY - (1 - WORD_BASELINE) * prevSpacing - WORD_BASELINE * spacing;
+    if (before < -0.5) return { line, frame: true };
+    prevY = line.y;
+    prevSpacing = spacing;
+    return { line, spacing, before: Math.max(0, before) };
+  });
+  const lastPara = items.findLastIndex((it) => !it.frame);
+
+  let xml = '';
+  items.forEach((it, i) => {
+    const sect = i === lastPara ? pageSect : '';
+    if (it.frame) { xml += frameXml(it.line); return; }
+    const segs = it.line.segments;
+    const tabs = segs.length > 1
+      ? `<w:tabs>${segs.slice(1).map((s) => `<w:tab w:val="left" w:pos="${pt2twip(s.x - left)}"/>`).join('')}</w:tabs>` : '';
+    const runs = segs.map((seg, si) => (si ? '<w:r><w:tab/></w:r>' : '') + seg.runs.map((r) => runXml(r)).join('')).join('');
+    xml += `<w:p><w:pPr>${tabs}<w:spacing w:before="${pt2twip(it.before)}" w:after="0" w:line="${pt2twip(it.spacing)}" w:lineRule="exact"/>` +
+      `<w:ind w:left="${pt2twip(segs[0].x - left)}" w:right="0"/>${sect}</w:pPr>${i === 0 ? bg : ''}${runs}</w:p>`;
+  });
+
+  if (lastPara < 0) {
+    // No text, or text only in frames: one tiny paragraph carries the background and the section.
+    xml += `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>${pageSect}</w:pPr>${bg}<w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:t></w:t></w:r></w:p>`;
+  } else if (items[0].frame && bg) {
+    // The background normally rides on the first paragraph; if that line is a frame, put it on the first real one.
+    xml = xml.replace(/(<w:p><w:pPr>(?:(?!<w:framePr)[\s\S])*?<\/w:pPr>)/, `$1${bg}`);
+  }
+  return xml;
 }
 
 // ---------- flow mode ----------
@@ -159,7 +205,7 @@ export async function buildDocx(pages, mode = 'layout') {
     body += layoutPage(page, relId, i + 1, isLast);
   });
   const last = pages.at(-1);
-  const lastMargins = mode === 'flow' ? flowMargins(last) : undefined;
+  const lastMargins = mode === 'flow' ? flowMargins(last) : layoutMargins(last);
 
   zip.file('[Content_Types].xml', contentTypes([
     ['/word/document.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'],

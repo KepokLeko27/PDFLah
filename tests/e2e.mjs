@@ -185,7 +185,8 @@ let xml = readZipEntry(f, 'word/document.xml');
 ok(path.basename(f) === 'special.docx', 'PDF -> Word file name: ' + path.basename(f));
 ok(xmlText(xml).includes('{braces} backslash café') && xmlText(xml).includes('Second page text'), 'Word (layout) keeps the text: ' + xmlText(xml).slice(0, 80));
 ok(/w:ascii="Arial"/.test(xml) && /w:sz w:val="24"/.test(xml), 'Word keeps the font (Helvetica -> Arial) and size 12 pt');
-ok(/w:framePr[^>]*w:x="400"/.test(xml), 'Word (layout) places text at its PDF position (x = 20 pt = 400 twips)');
+ok(!/w:framePr/.test(xml), 'Word (layout) uses normal paragraphs, no text frames (no dotted edit box)');
+ok(/w:pgMar[^>]*w:left="400"/.test(xml) && /w:spacing w:before="\d+"[^>]*w:lineRule="exact"/.test(xml), 'Word (layout) places text at its PDF position (left 20 pt = 400 twips, exact spacing)');
 ok((xml.match(/<w:sectPr/g) || []).length === 2 && /w:w="8000" w:h="6000"/.test(xml), 'Word keeps 2 pages at 400x300 pt');
 
 await page.selectOption('#p2o-mode', 'flow');
