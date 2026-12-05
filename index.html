@@ -54,18 +54,52 @@
         <button id="rotate-btn" type="button">Rotate all pages</button>
       </section>
 
+      <section class="card">
+        <h2>PDF → Word / PowerPoint / Excel</h2>
+        <label>Choose a PDF <input type="file" id="p2o-file" accept="application/pdf,.pdf" /></label>
+        <label>Word layout
+          <select id="p2o-mode">
+            <option value="layout">Keep layout (looks the same, text in place)</option>
+            <option value="flow">Editable text (flowing paragraphs)</option>
+          </select>
+        </label>
+        <div class="row">
+          <button id="p2o-word" type="button">To Word</button>
+          <button id="p2o-ppt" type="button">To PowerPoint</button>
+          <button id="p2o-excel" type="button">To Excel</button>
+        </div>
+        <p class="note">Fonts, sizes, colours and positions are kept. Lines, tables and pictures become a background
+          image behind the text. The writing looks the same when the fonts are installed on the computer opening the file.</p>
+      </section>
+
       <!-- office:full -->
       <section class="card">
-        <h2>Office → PDF <small>(experimental)</small></h2>
-        <label>Choose a DOCX / XLSX / PPTX
-          <input type="file" id="office-file" accept=".docx,.xlsx,.pptx,.doc,.xls,.ppt,.odt,.ods,.odp" />
+        <h2>Office → PDF / other formats</h2>
+        <label>Choose a document
+          <input type="file" id="office-file" accept=".docx,.xlsx,.pptx,.doc,.xls,.ppt,.odt,.ods,.odp,.rtf,.txt,.csv" />
         </label>
-        <button id="office-btn" type="button">Convert to PDF</button>
-        <hr />
-        <label>Choose a PDF <input type="file" id="pdf2docx-file" accept="application/pdf,.pdf" /></label>
-        <button id="pdf2docx-btn" type="button">PDF → DOCX</button>
-        <p class="note">PDF → DOCX is experimental and text only: the original layout, images and fonts are not kept.
-          The first Office conversion downloads a ~240 MB engine (once, then cached).</p>
+        <label>Convert to
+          <select id="office-format">
+            <option value="pdf">PDF</option>
+            <option value="docx">Word (DOCX)</option>
+            <option value="odt">OpenDocument Text (ODT)</option>
+            <option value="rtf">RTF</option>
+            <option value="xlsx">Excel (XLSX)</option>
+            <option value="ods">OpenDocument Spreadsheet (ODS)</option>
+            <option value="csv">CSV</option>
+            <option value="pptx">PowerPoint (PPTX)</option>
+            <option value="odp">OpenDocument Presentation (ODP)</option>
+            <option value="png">Image of first page (PNG)</option>
+          </select>
+        </label>
+        <label>Fonts used in the document (optional, .ttf / .otf)
+          <input type="file" id="office-fonts" accept=".ttf,.otf,font/ttf,font/otf" multiple />
+        </label>
+        <button id="office-btn" type="button">Convert</button>
+        <p id="office-fonts-info" class="note">Common fonts are built in: Calibri, Cambria, Arial, Times New Roman and Courier
+          have exact-width replacements. For anything else (e.g. Aptos, Segoe UI, Georgia), add the font files here
+          (on Windows: C:\Windows\Fonts) so the writing comes out the same. The first conversion downloads a ~240 MB
+          engine (once, then cached).</p>
       </section>
       <!-- /office:full -->
       <!-- office:lite -->

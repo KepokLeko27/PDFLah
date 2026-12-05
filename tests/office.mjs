@@ -1,5 +1,6 @@
-// Office <-> PDF test (full build only). Usage: node tests/office.mjs <url>
+// Office converter test (full build only). Usage: node tests/office.mjs <url>
 // The first run downloads/compiles the ~240 MB engine, so it can take a minute or two.
+import fs from 'node:fs';
 import { launch, fx, checker, watchNetwork, pageTexts, runTool, readZipEntry } from './helpers.mjs';
 
 const BASE = process.argv[2] || 'http://localhost:4199/';
@@ -13,34 +14,50 @@ let dialog = '';
 page.on('dialog', (d) => { dialog = d.message(); d.accept(); });
 await page.goto(BASE);
 const status = () => page.locator('#status').textContent();
+const secs = (t0) => Math.round((Date.now() - t0) / 1000);
 
 ok(await page.evaluate(() => crossOriginIsolated), 'page is cross-origin isolated (COOP/COEP)');
 
 // DOCX -> PDF
 await page.setInputFiles('#office-file', fx('hello.docx'));
-const t0 = Date.now();
+await page.selectOption('#office-format', 'pdf');
+let t0 = Date.now();
 let f = await runTool(page, 'office-btn', 240000);
 ok(/240 MB/.test(dialog), 'asks before downloading the engine: ' + dialog);
 const text = f ? (await pageTexts(f))[0] : '';
-ok(text.includes('OFFICETEST'), `DOCX -> PDF (${Math.round((Date.now() - t0) / 1000)}s): "${text}"`);
+ok(text.includes('OFFICETEST'), `DOCX -> PDF (${secs(t0)}s): "${text}"`);
 
-// PDF -> DOCX (text only, via RTF). Check the DOCX XML contains the text incl. special characters.
-await page.setInputFiles('#pdf2docx-file', fx('special.pdf'));
-f = await runTool(page, 'pdf2docx-btn', 120000);
-const docText = f ? readZipEntry(f, 'word/document.xml').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') : '';
-ok(docText.includes('{braces}') && docText.includes('café') && docText.includes('Second page text'), `PDF -> DOCX text kept: "${docText.trim()}"`);
-const xml = f ? readZipEntry(f, 'word/document.xml') : '';
-ok(/w:type="page"|pageBreakBefore/.test(xml), 'PDF -> DOCX keeps the page break');
+// DOCX -> ODT and RTF (other formats, same engine)
+await page.selectOption('#office-format', 'odt');
+f = await runTool(page, 'office-btn', 120000);
+ok(!!f && f.endsWith('.odt') && readZipEntry(f, 'content.xml').includes('OFFICETEST'), 'DOCX -> ODT keeps the text');
+await page.selectOption('#office-format', 'rtf');
+f = await runTool(page, 'office-btn', 120000);
+ok(!!f && fs.readFileSync(f, 'latin1').startsWith('{\\rtf') && fs.readFileSync(f, 'latin1').includes('OFFICETEST'), 'DOCX -> RTF keeps the text');
+
+// Impossible combination is refused with a clear message
+await page.selectOption('#office-format', 'xlsx');
+f = await runTool(page, 'office-btn');
+ok(!f && /can be converted to/.test(await status()), 'DOCX -> XLSX refused: ' + (await status()));
 
 // Broken input is rejected by the signature check (not "converted" as plain text)
+await page.selectOption('#office-format', 'pdf');
 await page.setInputFiles('#office-file', { name: 'broken.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('not a docx at all') });
 f = await runTool(page, 'office-btn');
 ok(!f && /not a real \.docx/.test(await status()), 'broken docx -> ' + (await status()));
 
-// A plain multi-page PDF
-await page.setInputFiles('#pdf2docx-file', fx('a3.pdf'));
-f = await runTool(page, 'pdf2docx-btn', 120000);
-ok(!!f, 'PDF -> DOCX on a normal PDF: ' + (await status()));
+// Extra fonts: a fake font is rejected; a real one (if this machine has Arial) restarts the engine with it
+await page.setInputFiles('#office-file', fx('hello.docx'));
+await page.setInputFiles('#office-fonts', { name: 'fake.ttf', mimeType: 'font/ttf', buffer: Buffer.from('<script>alert(1)</script>') });
+f = await runTool(page, 'office-btn');
+ok(!f && /not a TrueType\/OpenType font/.test(await status()), 'fake font -> ' + (await status()));
+const arial = ['C:/Windows/Fonts/arial.ttf', '/Library/Fonts/Arial.ttf', '/usr/share/fonts/truetype/msttcorefonts/Arial.ttf'].find((p) => fs.existsSync(p));
+if (arial) {
+  await page.setInputFiles('#office-fonts', arial);
+  t0 = Date.now();
+  f = await runTool(page, 'office-btn', 240000);
+  ok(!!f && /with 1 extra font/.test(await status()), `DOCX -> PDF with an extra font (${secs(t0)}s): ${await status()}`);
+} else console.log('SKIP  extra real font (no Arial on this machine)');
 
 ok(net.foreign.length === 0, 'no requests to other origins' + (net.foreign.length ? ': ' + net.foreign.join(', ') : ''));
 ok(net.biggestBody() === 0, `no request carried a body (largest: ${net.biggestBody()} bytes)`);

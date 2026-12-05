@@ -38,13 +38,18 @@ tool('ed-next', editor.nextPage, edAfter);
 tool('ed-save', editor.saveKeepText, edAfter);
 tool('ed-flatten', editor.saveFlattened, edAfter);
 
+// PDF -> Word / PowerPoint / Excel (pure JS, available in every build). Loaded on first use.
+const p2o = () => import('./tools/pdf2office.js');
+tool('p2o-word', async () => (await p2o()).pdfToWord('p2o-file', 'p2o-mode'));
+tool('p2o-ppt', async () => (await p2o()).pdfToPowerPoint('p2o-file'));
+tool('p2o-excel', async () => (await p2o()).pdfToExcel('p2o-file'));
+
 // Phase 5: Office tools, only in the full build (VITE_ENABLE_OFFICE=true).
 // The flag is replaced at build time, so in the lite build this whole block (and the
 // office.js chunk behind the dynamic import) is dropped from the bundle.
 if (import.meta.env.VITE_ENABLE_OFFICE === 'true') {
   const office = () => import('./tools/office.js');
-  tool('office-btn', async () => (await office()).officeToPdf('office-file'));
-  tool('pdf2docx-btn', async () => (await office()).pdfToDocx('pdf2docx-file'));
+  tool('office-btn', async () => (await office()).convertOffice('office-file', 'office-format', 'office-fonts'));
 }
 
 // Offline support (production only: a service worker would fight Vite's hot reload in dev).

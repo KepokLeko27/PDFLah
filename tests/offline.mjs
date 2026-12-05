@@ -37,6 +37,9 @@ await page.click('#ed-load');
 await page.waitForFunction(() => document.getElementById('ed-page').textContent.startsWith('Page 1'));
 await page.click('#ed-cover');
 ok(!!(await runTool(page, 'ed-flatten')), 'offline: editor flatten — ' + (await status()));
+await page.setInputFiles('#p2o-file', fx('table.pdf'));
+ok(!!(await runTool(page, 'p2o-word')), 'offline: PDF -> Word — ' + (await status()));
+ok(!!(await runTool(page, 'p2o-excel')), 'offline: PDF -> Excel — ' + (await status()));
 if (FULL) {
   await page.setInputFiles('#office-file', fx('hello.docx'));
   ok(!!(await runTool(page, 'office-btn', 240000)), 'offline: DOCX -> PDF from cached engine — ' + (await status()));

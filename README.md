@@ -17,8 +17,26 @@ and saves the result with a normal browser download.
 | Rotate PDF | Rotate all pages 90° / 180° / 270° clockwise |
 | Delete / reorder pages | Thumbnails: drag (or ◀ ▶) to reorder, ✕ to delete |
 | Edit PDF | Add text, draw / sign, Cover box, delete objects, per-page edits |
-| Office → PDF *(full version)* | DOCX / XLSX / PPTX (and DOC, XLS, PPT, ODT, ODS, ODP) to PDF with LibreOffice WASM |
-| PDF → DOCX *(full version)* | Experimental, text only (see limits) |
+| PDF → Word / PowerPoint / Excel | Keeps fonts, sizes, bold/italic, colours and positions (see below). Works in both versions |
+| Office → PDF / other formats *(full version)* | DOCX, XLSX, PPTX, DOC, XLS, PPT, ODT, ODS, ODP, RTF, CSV → PDF, DOCX, ODT, RTF, XLSX, ODS, CSV, PPTX, ODP or PNG, with LibreOffice WASM. You can add your own font files |
+
+### PDF → Word / PowerPoint / Excel: how it keeps the look
+
+Pure JavaScript, no engine download. For every piece of text, pdf.js gives the exact position, size and the
+**real font name** embedded in the PDF (e.g. `ABCDEF+Cambria-Bold` → Cambria, bold). The text colour is measured
+from the rendered page. The output files are written directly as Office XML:
+
+- **Word, "Keep layout"** (default): every line is placed at its exact spot on the page, in its own font and size.
+  Lines, shapes, table borders, images and rotated text become one picture behind the text, so the page looks the same
+  and the text is still real, editable text. Best for "make it look identical".
+- **Word, "Editable text"**: lines are joined into normal paragraphs that re-flow when you edit. Same fonts and spacing,
+  no background picture. Best for rewriting the content.
+- **PowerPoint**: one slide per page (slide size = page size), the page graphics as a picture, text in text boxes on top.
+- **Excel**: one sheet per page. Text that lines up vertically (table columns) goes into the same column, numbers become
+  real numbers with the same look (`1,234.50` stays `1,234.50`), IDs like `007` stay text. Fonts and colours are kept.
+
+Checked by converting Word-made PDFs back through Microsoft Word/PowerPoint and comparing every line's position:
+text lands within ~0.1 pt of the original (two-column layout, header/footer, bullets, white-on-colour text, landscape pages).
 
 ### Editor: two save buttons
 
@@ -33,7 +51,8 @@ and saves the result with a normal browser download.
 | | Lite (hosted) | Full (local) |
 | --- | --- | --- |
 | PDF tools + editor | ✓ | ✓ |
-| Office ↔ PDF (LibreOffice WASM) | — (shows a note instead) | ✓ |
+| PDF → Word / PowerPoint / Excel | ✓ | ✓ |
+| Office → PDF / other formats (LibreOffice WASM) | — (shows a note instead) | ✓ |
 | Size | ~6 MB, no file over 3 MB | ~243 MB (engine: 141 MB + 95 MB) |
 | Commands | `npm run dev` · `npm run build` · `npm run preview` | `npm run dev:full` · `npm run build:full` · `npm run preview:full` |
 | Output folder | `dist/` | `dist-full/` |
@@ -86,9 +105,9 @@ node tests/run.mjs --no-build          # test the existing dist/ without rebuild
 
 | File | What it checks |
 | --- | --- |
-| `tests/e2e.mjs` | Every PDF tool and the editor; password-protected, 0-byte and fake (`.txt` renamed) PDFs show errors; the flatten regression (covered word not in `getTextContent()`); a filename with HTML stays text; the right Office card/note for lite vs full; no requests to other origins; no CSP violations |
-| `tests/office.mjs` | Full only: DOCX → PDF, PDF → DOCX (text, special characters, page break), broken files rejected, the 240 MB prompt, cross-origin isolation |
-| `tests/offline.mjs` | Service worker: reloads with the network off and runs merge, PDF → JPG, editor flatten (and Office in full) |
+| `tests/e2e.mjs` | Every PDF tool and the editor; password-protected, 0-byte and fake (`.txt` renamed) PDFs show errors; the flatten regression (covered word not in `getTextContent()`); PDF → Word (both modes) / PowerPoint / Excel keep text, fonts, sizes, positions, page size, numbers, and escape markup-like text; a filename with HTML stays text; the right Office card/note for lite vs full; no requests to other origins; no CSP violations |
+| `tests/office.mjs` | Full only: DOCX → PDF / ODT / RTF, impossible combinations refused, broken files and fake fonts rejected, an extra real font restarts the engine, the 240 MB prompt, cross-origin isolation |
+| `tests/offline.mjs` | Service worker: reloads with the network off and runs merge, PDF → JPG, editor flatten, PDF → Word / Excel (and Office in full) |
 | `tests/fixtures/` | Small test files. `node tests/make-fixtures.mjs` regenerates most of them |
 | `tests/run.mjs` | Builds, starts `vite preview` with the production headers, runs the suites |
 
@@ -101,13 +120,20 @@ node tests/run.mjs --no-build          # test the existing dist/ without rebuild
 - **Page organizer:** max 500 pages (thumbnails use memory).
 - **Office conversion (full version only):** the first use downloads a **~240 MB** engine (you're asked first). It's cached after that.
   The hosted lite version shows a note instead: use the local full version, or free desktop LibreOffice.
-  Fonts are limited to what the engine ships with (Latin, Arabic, Hebrew, …), so CJK documents may show substitute fonts.
-- **PDF → DOCX is text only.** LibreOffice can't save a PDF as Word directly, so the app extracts the text with pdf.js
-  (one paragraph per line, one Word page per PDF page) and converts that. Layout, images and fonts are not kept,
-  and scanned PDFs (no text) give an error.
+  The engine ships metric-compatible fonts (Carlito = Calibri, Caladea = Cambria, Liberation = Arial/Times/Courier, …),
+  so line breaks match. For the exact look (or CJK), add the real font files in "Extra fonts" (on Windows they're in
+  `C:\Windows\Fonts`). They stay in your browser like everything else.
+- **PDF → Word / PowerPoint / Excel:**
+  - The output names the original fonts. They show correctly where those fonts are installed (Windows/Office fonts
+    like Calibri, Cambria, Arial, Segoe UI are everywhere on Windows). Elsewhere Office substitutes a similar font.
+  - In "Keep layout" and PowerPoint, graphics (images, lines, table borders) are one picture per page: they look
+    right but aren't editable objects. Rotated text is part of that picture.
+  - Scanned PDFs have no text: Word/PowerPoint give you the page as a picture, Excel gives an error. (No OCR.)
+  - Excel works best for real tables. Free-flowing pages (e.g. two text columns) become one row per line.
+  - Max 300 pages per conversion.
 - **Flatten** turns edited pages into images: the file gets bigger and text on those pages is no longer selectable.
-- **Offline:** after the first visit, a service worker caches the app (and the Office engine once you've used it),
-  so every tool works without internet. It only caches the app's own files, never your documents.
+- **Offline:** after the first visit, a service worker caches the whole app (every tool, listed at build time) and
+  the Office engine once you've used it, so every tool works without internet. It only caches the app's own files, never your documents.
 
 ## Security notes
 

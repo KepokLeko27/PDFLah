@@ -80,12 +80,37 @@ function officeAssets(enabled) {
   };
 }
 
+// Writes the list of built app files into dist/sw.js so the service worker caches every tool on
+// install. Without it, a tool chunk that was never opened online (lazy import) is missing offline.
+// The Office engine (wasm/, dist/, ~240 MB) is left out: it's cached the first time it's used.
+let swOutDir;
+const swPrecache = {
+  name: 'sw-precache',
+  apply: 'build',
+  configResolved(c) { swOutDir = path.resolve(c.root, c.build.outDir); },
+  closeBundle() {
+    const out = swOutDir;
+    const swFile = path.join(out, 'sw.js');
+    if (!fs.existsSync(swFile)) return;
+    const files = fs.readdirSync(out, { recursive: true, withFileTypes: true })
+      .filter((d) => d.isFile())
+      .map((d) => path.relative(out, path.join(d.parentPath, d.name)).split(path.sep).join('/'))
+      .filter((f) => f !== 'sw.js' && !/^(wasm|dist)\//.test(f))
+      .sort();
+    const version = String(files.join('|').split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) >>> 0);
+    const sw = fs.readFileSync(swFile, 'utf8')
+      .replace('[/*__PRECACHE__*/]', JSON.stringify(['./', ...files.filter((f) => f !== 'index.html')]))
+      .replace("'localpdf-app-v1'", `'localpdf-app-${version}'`);
+    fs.writeFileSync(swFile, sw);
+  },
+};
+
 export default ({ mode }) => {
   const env = { ...loadEnv(mode, root, 'VITE_'), ...process.env };
   const office = env.VITE_ENABLE_OFFICE === 'true';
   return {
     define: { 'import.meta.env.VITE_ENABLE_OFFICE': JSON.stringify(office ? 'true' : 'false') },
-    plugins: [productionHeaders, officeHtml(office), officeAssets(office)],
+    plugins: [productionHeaders, officeHtml(office), officeAssets(office), swPrecache],
     server: { headers: coi },
     build: { chunkSizeWarningLimit: 1500 }, // pdf.js + fabric are big; that's expected
   };

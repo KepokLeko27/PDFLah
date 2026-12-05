@@ -22,6 +22,7 @@ export async function openPdf(bytes, name = 'This file') {
     isEvalSupported: false,
     enableXfa: false, // don't render XFA forms (extra parsing surface we don't need)
     maxImageSize: 100_000_000, // skip absurdly large embedded images (decompression bombs)
+    fontExtraProperties: true, // real font names (e.g. "Calibri-Bold") for PDF -> Word/PowerPoint
     // Helper files copied into public/pdfjs by scripts/copy-assets.mjs (same origin, no CDN).
     standardFontDataUrl: `${ASSETS}standard_fonts/`,
     cMapUrl: `${ASSETS}cmaps/`,

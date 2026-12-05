@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PDFDocument } from 'pdf-lib';
-import { launch, fx, OUT, checker, watchNetwork, pageTexts, zipEntries } from './helpers.mjs';
+import { launch, fx, OUT, checker, watchNetwork, pageTexts, zipEntries, readZipEntry } from './helpers.mjs';
 
 const BASE = process.argv[2] || 'http://localhost:4199/';
 const FULL = process.argv.includes('--full');
@@ -175,6 +175,43 @@ await page.locator('.stage').screenshot({ path: path.join(OUT, 'rot-after.png') 
 await page.setInputFiles('#ed-file', fx('locked.pdf'));
 await click('ed-load');
 ok(/password-protected/.test(await status()), 'editor encrypted -> ' + (await status()));
+
+// ---------- PDF -> Word / PowerPoint / Excel (pure JS, both builds) ----------
+const xmlText = (xml) => xml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+await page.setInputFiles('#p2o-file', fx('special.pdf'));
+await page.selectOption('#p2o-mode', 'layout');
+f = await click('p2o-word', { expectDownload: true });
+let xml = readZipEntry(f, 'word/document.xml');
+ok(path.basename(f) === 'special.docx', 'PDF -> Word file name: ' + path.basename(f));
+ok(xmlText(xml).includes('{braces} backslash café') && xmlText(xml).includes('Second page text'), 'Word (layout) keeps the text: ' + xmlText(xml).slice(0, 80));
+ok(/w:ascii="Arial"/.test(xml) && /w:sz w:val="24"/.test(xml), 'Word keeps the font (Helvetica -> Arial) and size 12 pt');
+ok(/w:framePr[^>]*w:x="400"/.test(xml), 'Word (layout) places text at its PDF position (x = 20 pt = 400 twips)');
+ok((xml.match(/<w:sectPr/g) || []).length === 2 && /w:w="8000" w:h="6000"/.test(xml), 'Word keeps 2 pages at 400x300 pt');
+
+await page.selectOption('#p2o-mode', 'flow');
+f = await click('p2o-word', { expectDownload: true });
+xml = readZipEntry(f, 'word/document.xml');
+ok(!/w:framePr/.test(xml) && xmlText(xml).includes('Line two'), 'Word (flow) uses normal paragraphs');
+
+await page.setInputFiles('#p2o-file', fx('table.pdf'));
+f = await click('p2o-word', { expectDownload: true });
+xml = readZipEntry(f, 'word/document.xml');
+ok(xml.includes('Apples &lt;b&gt;&amp;') && /w:ascii="Times New Roman"/.test(xml) && /<w:b\/>/.test(xml), 'Word escapes markup text, keeps bold Times');
+
+f = await click('p2o-ppt', { expectDownload: true });
+const slide = readZipEntry(f, 'ppt/slides/slide1.xml');
+ok(xmlText(slide).includes('Price') && /typeface="Times New Roman"/.test(slide), 'PowerPoint slide keeps text and font');
+ok(/<p:sldSz cx="5080000" cy="3810000"/.test(readZipEntry(f, 'ppt/presentation.xml')), 'PowerPoint slide size = page size (400x300 pt)');
+
+f = await click('p2o-excel', { expectDownload: true });
+const sheet = readZipEntry(f, 'xl/worksheets/sheet1.xml');
+ok(/<c r="C2"[^>]*><v>1234.5<\/v>/.test(sheet) && /<c r="B2"[^>]*><v>12<\/v>/.test(sheet), 'Excel: numbers are real numbers in the right columns');
+ok(/<c r="B3"[^>]*t="inlineStr"><is><t[^>]*>007</.test(sheet), 'Excel: leading-zero ID stays text');
+ok(readZipEntry(f, 'xl/styles.xml').includes('#,##0.00'), 'Excel: number format keeps "1,234.50" look');
+
+await page.setInputFiles('#p2o-file', fx('locked.pdf'));
+await click('p2o-word');
+ok(/password-protected/.test(await status()), 'PDF -> Word encrypted -> ' + (await status()));
 
 // ---------- XSS: filename with HTML ----------
 await page.setInputFiles('#pdf2img-file', { name: '<img src=x onerror=alert(1)>.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fx('fake.pdf')) });

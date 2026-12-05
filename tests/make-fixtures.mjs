@@ -36,6 +36,18 @@ fs.writeFileSync(fx('notimage.png'), 'hello');
   fs.writeFileSync(fx('special.pdf'), await d.save());
 }
 
+// table.pdf: a small table for PDF -> Excel/Word (bold Times header, numbers, an ID with a leading zero,
+// and markup-like text that must be escaped in the XML we write).
+{
+  const d = await PDFDocument.create();
+  const bold = await d.embedFont(StandardFonts.TimesRomanBold);
+  const font = await d.embedFont(StandardFonts.Helvetica);
+  const p = d.addPage([400, 300]);
+  const rows = [['Item', 'Qty', 'Price'], ['Apples <b>&', '12', '1,234.50'], ['ID 007', '007', '3.50']];
+  rows.forEach((r, i) => r.forEach((cell, c) => p.drawText(cell, { x: 20 + c * 120, y: 250 - i * 20, size: 12, font: i ? font : bold })));
+  fs.writeFileSync(fx('table.pdf'), await d.save());
+}
+
 // img.png: 60x40 gradient, written by hand so we need no image library
 {
   const table = Array.from({ length: 256 }, (_, n) => {
