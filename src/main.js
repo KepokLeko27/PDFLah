@@ -42,3 +42,8 @@ tool('ed-flatten', editor.saveFlattened, edAfter);
 // Phase 5
 tool('office-btn', () => officeToPdf('office-file'));
 tool('pdf2docx-btn', () => pdfToDocx('pdf2docx-file'));
+
+// Offline support (production only: a service worker would fight Vite's hot reload in dev).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((e) => console.warn('Offline mode unavailable:', e));
+}

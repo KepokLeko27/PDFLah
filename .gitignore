@@ -27,3 +27,4 @@ node_modules
 /public/pdfjs/
 /public/wasm/
 /public/dist/
+/public/sw.js

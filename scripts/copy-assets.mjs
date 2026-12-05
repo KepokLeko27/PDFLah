@@ -41,3 +41,9 @@ copyDir(nm('pdfjs-dist', 'wasm'), pub('pdfjs', 'wasm'), (f) => !f.startsWith('qu
 const lo = (...p) => nm('@matbee', 'libreoffice-converter', ...p);
 copyDir(lo('wasm'), pub('wasm'), (f) => ['soffice.js', 'soffice.wasm', 'soffice.data', 'soffice.worker.js'].includes(f));
 copyDir(lo('dist'), pub('dist'), (f) => f === 'browser.worker.global.js');
+
+// Service worker, stamped with the engine version so a new engine replaces the cached one.
+const loVersion = JSON.parse(fs.readFileSync(lo('package.json'), 'utf8')).version;
+const sw = fs.readFileSync(path.join(root, 'scripts', 'sw.template.js'), 'utf8').replace('__ENGINE_VERSION__', loVersion);
+fs.writeFileSync(pub('sw.js'), sw);
+console.log(`scripts/sw.template.js -> public/sw.js (engine ${loVersion})`);
