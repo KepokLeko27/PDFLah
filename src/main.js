@@ -8,6 +8,7 @@ import { splitPdf } from './tools/split.js';
 import { rotatePdf } from './tools/rotate.js';
 import { loadOrganizer, saveOrganized } from './tools/organize.js';
 import * as editor from './tools/editor.js';
+import { officeToPdf, pdfToDocx } from './tools/office.js';
 
 // Phase 2
 initMergeList('merge-file', 'merge-list');
@@ -37,3 +38,7 @@ tool('ed-prev', editor.prevPage, edAfter);
 tool('ed-next', editor.nextPage, edAfter);
 tool('ed-save', editor.saveKeepText, edAfter);
 tool('ed-flatten', editor.saveFlattened, edAfter);
+
+// Phase 5
+tool('office-btn', () => officeToPdf('office-file'));
+tool('pdf2docx-btn', () => pdfToDocx('pdf2docx-file'));
