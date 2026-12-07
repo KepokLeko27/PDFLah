@@ -64,17 +64,90 @@ function layoutMargins(page) {
   return { t: 0, r: 0, b: 0, l: xs.length ? Math.max(0, Math.min(...xs)) : 36 };
 }
 
+// ---------- tables (layout mode) ----------
+// A ruled table in the PDF becomes a real Word table lying exactly on the drawn grid: no borders or shading of
+// its own (the background picture still shows the PDF's lines and fills), page-positioned, exact row heights.
+// Text inside a cell goes in the cell, so the empty cells of a form can be filled in.
+
+const SPACER = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
+const SPACER_PT = 1;
+
+// Lines of text inside a cell, placed like layout-mode paragraphs but measured from the cell's top-left corner.
+function cellParas(cell, empty) {
+  if (!cell.lines?.length) {
+    const f = esc(empty.family), half = Math.max(2, Math.round(empty.size * 2));
+    return `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="60" w:right="0"/>` +
+      `<w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}" w:eastAsia="${f}"/><w:sz w:val="${half}"/><w:szCs w:val="${half}"/></w:rPr></w:pPr></w:p>`;
+  }
+  let prevY = null, prevSpacing = 0, xml = '';
+  for (const line of cell.lines) {
+    const spacing = line.size * LINE;
+    const before = prevY === null
+      ? line.y - cell.y0 - WORD_BASELINE * spacing
+      : line.y - prevY - (1 - WORD_BASELINE) * prevSpacing - WORD_BASELINE * spacing;
+    prevY = line.y;
+    prevSpacing = spacing;
+    const segs = line.segments;
+    const tabs = segs.length > 1
+      ? `<w:tabs>${segs.slice(1).map((s) => `<w:tab w:val="left" w:pos="${pt2twip(s.x - cell.x0)}"/>`).join('')}</w:tabs>` : '';
+    const runs = segs.map((seg, si) => (si ? '<w:r><w:tab/></w:r>' : '') + seg.runs.map((r) => runXml(r)).join('')).join('');
+    xml += `<w:p><w:pPr>${tabs}<w:spacing w:before="${pt2twip(Math.max(0, before))}" w:after="0" w:line="${pt2twip(spacing)}" w:lineRule="exact"/>` +
+      `<w:ind w:left="${pt2twip(Math.max(0, segs[0].x - cell.x0))}" w:right="0"/></w:pPr>${runs}</w:p>`;
+  }
+  return xml;
+}
+
+// Font and size for typing into an empty cell: the most common ones in the table, else the page's.
+function typingFont(table, page) {
+  const pick = (items) => {
+    const count = new Map();
+    for (const it of items) {
+      const k = `${it.family}|${Math.round(it.size * 2) / 2}`;
+      count.set(k, (count.get(k) || 0) + it.str.length);
+    }
+    const best = [...count].sort((a, b) => b[1] - a[1])[0];
+    return best && { family: best[0].split('|')[0], size: Math.min(12, Number(best[0].split('|')[1])) };
+  };
+  return pick(table.rows.flat().flatMap((c) => c.items || [])) || pick(page.items || []) || { family: 'Arial', size: 10 };
+}
+
+function tableXml(table, page) {
+  const X = table.xs.map(pt2twip), Y = table.ys.map(pt2twip);
+  const empty = typingFont(table, page);
+  const masters = new Set(table.rows.flat().filter((c) => c.mergeUp).map((c) => c.master));
+  const rows = table.rows.map((row, r) => {
+    const cells = row.map((c) => {
+      const span = c.c1 - c.c0 > 1 ? `<w:gridSpan w:val="${c.c1 - c.c0}"/>` : '';
+      const merge = c.mergeUp ? '<w:vMerge/>' : masters.has(c) ? '<w:vMerge w:val="restart"/>' : '';
+      const valign = c.mergeUp || c.lines?.length ? '' : '<w:vAlign w:val="center"/>';
+      const body = c.mergeUp ? SPACER : cellParas(c, empty);
+      return `<w:tc><w:tcPr><w:tcW w:w="${X[c.c1] - X[c.c0]}" w:type="dxa"/>${span}${merge}${valign}</w:tcPr>${body}</w:tc>`;
+    }).join('');
+    return `<w:tr><w:trPr><w:trHeight w:val="${Math.max(1, Y[r + 1] - Y[r])}" w:hRule="exact"/></w:trPr>${cells}</w:tr>`;
+  }).join('');
+  const nil = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((b) => `<w:${b} w:val="nil"/>`).join('');
+  return '<w:tbl><w:tblPr>' +
+    `<w:tblpPr w:leftFromText="0" w:rightFromText="0" w:topFromText="0" w:bottomFromText="0" w:horzAnchor="page" w:vertAnchor="page" w:tblpX="${X[0]}" w:tblpY="${Y[0]}"/>` +
+    `<w:tblOverlap w:val="overlap"/><w:tblW w:w="${X.at(-1) - X[0]}" w:type="dxa"/><w:tblLayout w:type="fixed"/>` +
+    `<w:tblBorders>${nil}</w:tblBorders><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>` +
+    `<w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>${X.slice(1).map((x, k) => `<w:gridCol w:w="${x - X[k]}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
+}
+
 function layoutPage(page, bgRelId, n, isLast) {
   const lines = page.lines;
+  const tables = page.tables || [];
   const margins = layoutMargins(page);
   const left = margins.l;
   const bg = bgRelId ? backgroundXml(page, bgRelId, n) : '';
   const pageSect = isLast ? '' : sectPr(page, margins);
 
   // Decide paragraph vs frame first, so we know which paragraph is the page's last one (it carries the section).
+  // Word moves text out of the way of a floating table, so a line that would touch one is pinned in a frame.
   let prevY = null, prevSpacing = 0;
   const items = lines.map((line) => {
     const spacing = line.size * LINE;
+    const top = line.y - WORD_BASELINE * spacing, bottom = top + spacing;
+    if (tables.some((t) => bottom > t.y0 && top < t.y1)) return { line, frame: true };
     const before = prevY === null
       ? line.y - WORD_BASELINE * spacing
       : line.y - prevY - (1 - WORD_BASELINE) * prevSpacing - WORD_BASELINE * spacing;
@@ -85,24 +158,42 @@ function layoutPage(page, bgRelId, n, isLast) {
   });
   const lastPara = items.findLastIndex((it) => !it.frame);
 
+  // The background picture rides on the first normal paragraph (never a frame or a table cell).
+  // A floating table sits in front of a paragraph on its page; its position doesn't depend on which one.
+  // Each table gets its own paragraph where possible (two tables in a row would merge into one in Word).
+  const anchors = new Map();
+  const paras = items.flatMap((it, i) => (it.frame ? [] : [i]));
+  const used = new Set();
+  for (const t of tables) {
+    const i = paras.find((p) => !used.has(p) && items[p].line.y > t.y0) ?? paras.findLast((p) => !used.has(p)) ?? (lastPara >= 0 ? lastPara : -1);
+    used.add(i);
+    if (!anchors.has(i)) anchors.set(i, []);
+    anchors.get(i).push(t);
+  }
+  // Several tables before one paragraph: a 1 pt spacer between them, taken off that paragraph's space before.
+  const tablesBefore = (i) => {
+    const list = anchors.get(i) || [];
+    if (i >= 0 && list.length > 1) items[i].before = Math.max(0, items[i].before - (list.length - 1) * SPACER_PT);
+    return list.map((t) => tableXml(t, page)).join(SPACER);
+  };
+
   let xml = '';
   items.forEach((it, i) => {
     const sect = i === lastPara ? pageSect : '';
     if (it.frame) { xml += frameXml(it.line); return; }
+    xml += tablesBefore(i);
     const segs = it.line.segments;
     const tabs = segs.length > 1
       ? `<w:tabs>${segs.slice(1).map((s) => `<w:tab w:val="left" w:pos="${pt2twip(s.x - left)}"/>`).join('')}</w:tabs>` : '';
     const runs = segs.map((seg, si) => (si ? '<w:r><w:tab/></w:r>' : '') + seg.runs.map((r) => runXml(r)).join('')).join('');
     xml += `<w:p><w:pPr>${tabs}<w:spacing w:before="${pt2twip(it.before)}" w:after="0" w:line="${pt2twip(it.spacing)}" w:lineRule="exact"/>` +
-      `<w:ind w:left="${pt2twip(segs[0].x - left)}" w:right="0"/>${sect}</w:pPr>${i === 0 ? bg : ''}${runs}</w:p>`;
+      `<w:ind w:left="${pt2twip(segs[0].x - left)}" w:right="0"/>${sect}</w:pPr>${i === paras[0] ? bg : ''}${runs}</w:p>`;
   });
 
   if (lastPara < 0) {
     // No text, or text only in frames: one tiny paragraph carries the background and the section.
+    xml += tablesBefore(-1);
     xml += `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>${pageSect}</w:pPr>${bg}<w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:t></w:t></w:r></w:p>`;
-  } else if (items[0].frame && bg) {
-    // The background normally rides on the first paragraph; if that line is a frame, put it on the first real one.
-    xml = xml.replace(/(<w:p><w:pPr>(?:(?!<w:framePr)[\s\S])*?<\/w:pPr>)/, `$1${bg}`);
   }
   return xml;
 }

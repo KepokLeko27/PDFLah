@@ -4,7 +4,7 @@
 // hello.docx is a minimal hand-written DOCX containing "Hello from DOCX OFFICETEST".
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { fx } from './helpers.mjs';
 
 async function pdf(pages, label, rotation = 0) {
@@ -46,6 +46,36 @@ fs.writeFileSync(fx('notimage.png'), 'hello');
   const rows = [['Item', 'Qty', 'Price'], ['Apples <b>&', '12', '1,234.50'], ['ID 007', '007', '3.50']];
   rows.forEach((r, i) => r.forEach((cell, c) => p.drawText(cell, { x: 20 + c * 120, y: 250 - i * 20, size: 12, font: i ? font : bold })));
   fs.writeFileSync(fx('table.pdf'), await d.save());
+}
+
+// form.pdf: a ruled form table like a job application's "family particulars": a shaded title row across all
+// columns, a header row, 4 empty rows to fill in, and a table with a tall merged cell inside another table.
+{
+  const d = await PDFDocument.create();
+  const font = await d.embedFont(StandardFonts.Helvetica);
+  const bold = await d.embedFont(StandardFonts.HelveticaBold);
+  const p = d.addPage([595, 842]);
+  const xs = [40, 160, 280, 440, 555];
+  const ys = [700, 680, 660, 640, 620, 600, 580]; // title, header, 4 rows (PDF y goes up)
+  p.drawText('Applicant form', { x: 40, y: 760, size: 16, font: bold });
+  p.drawRectangle({ x: xs[0], y: ys[1], width: xs.at(-1) - xs[0], height: ys[0] - ys[1], color: rgb(0.8, 1, 1) });
+  for (const y of ys) p.drawLine({ start: { x: xs[0], y }, end: { x: xs.at(-1), y }, thickness: 1 });
+  p.drawLine({ start: { x: xs[0], y: ys[0] }, end: { x: xs[0], y: ys.at(-1) }, thickness: 1 });
+  p.drawLine({ start: { x: xs.at(-1), y: ys[0] }, end: { x: xs.at(-1), y: ys.at(-1) }, thickness: 1 });
+  for (const x of xs.slice(1, -1)) p.drawLine({ start: { x, y: ys[1] }, end: { x, y: ys.at(-1) }, thickness: 1 });
+  p.drawText('FAMILY PARTICULARS', { x: 230, y: 686, size: 9, font: bold });
+  ['Name', 'Relationship', 'Occupation', 'Employer'].forEach((h, i) => p.drawText(h, { x: xs[i] + 6, y: 666, size: 9, font: bold }));
+  // A second table below: 2 columns, the left cell spans 2 rows (no rule between them on the left).
+  p.drawText('Signature box:', { x: 40, y: 530, size: 9, font });
+  for (const [y, x0] of [[520, 300], [490, 420], [460, 300]]) p.drawLine({ start: { x: x0, y }, end: { x: 555, y }, thickness: 1 });
+  for (const x of [300, 420, 555]) p.drawLine({ start: { x, y: 520 }, end: { x, y: 460 }, thickness: 1 });
+  p.drawText('Sign here', { x: 306, y: 506, size: 9, font });
+  // Both inside an outer 2-cell box (a table inside a table's cell, like an "office use only" section).
+  p.drawRectangle({ x: 30, y: 440, width: 535, height: 105, borderWidth: 1, borderColor: rgb(0, 0, 0) });
+  p.drawLine({ start: { x: 30, y: 535 }, end: { x: 565, y: 535 }, thickness: 1 });
+  p.drawText('OFFICE USE', { x: 36, y: 538, size: 7, font });
+  p.drawText('Notes below the table.', { x: 40, y: 420, size: 10, font });
+  fs.writeFileSync(fx('form.pdf'), await d.save());
 }
 
 // img.png: 60x40 gradient, written by hand so we need no image library

@@ -29,6 +29,10 @@ from the rendered page. The output files are written directly as Office XML:
 - **Word, "Keep layout"** (default): every line is a normal paragraph (no text boxes) placed at its exact spot on the page, in its own font and size.
   Lines, shapes, table borders, images and rotated text become one picture behind the text, so the page looks the same
   and the text is still real, editable text. Best for "make it look identical".
+  Tables drawn with ruling lines (forms) also become **real Word tables**, lying exactly on the drawn grid with no
+  borders of their own: the PDF's text goes into its cells, and the empty cells can be clicked and filled in.
+  Merged cells and a table inside another table's cell are kept. Rows keep their exact height, so text longer than
+  a box is cut off rather than pushing the page out of shape.
 - **Word, "Editable text"**: lines are joined into normal paragraphs that re-flow when you edit. Same fonts and spacing,
   no background picture. Best for rewriting the content.
 - **PowerPoint**: one slide per page (slide size = page size), the page graphics as a picture, text in text boxes on top.

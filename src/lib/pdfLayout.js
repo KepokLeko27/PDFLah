@@ -2,6 +2,7 @@
 // plus a picture of everything that ISN'T text (lines, tables, images, shapes).
 // Used by the PDF -> Word / PowerPoint / Excel converters.
 import { pdfjsLib, safeViewport } from './pdfjs.js';
+import { findRules, findTables } from './tables.js';
 
 const { OPS, Util } = pdfjsLib;
 const TEXT_OPS = new Set([OPS.showText, OPS.showSpacedText, OPS.nextLineShowText, OPS.nextLineSetSpacingShowText]);
@@ -128,9 +129,9 @@ function isBlank(data) {
 /**
  * Analyse one page. Coordinates are in points, top-left origin, in the page's displayed orientation.
  * Returns { width, height, items: [{ str, x, y (baseline), w, size, ascent, descent, family, bold, italic, color }],
- *           background: HTMLCanvasElement | null }
+ *           background: HTMLCanvasElement | null, tables: [...] (see tables.js; only with `withTables`) }
  */
-export async function analyzePage(page, { withBackground = true, withColors = true } = {}) {
+export async function analyzePage(page, { withBackground = true, withColors = true, withTables = false } = {}) {
   const vp1 = page.getViewport({ scale: 1 });
   const [opList, tc] = await Promise.all([page.getOperatorList(), page.getTextContent()]);
   const rotatedOps = rotatedTextOps(opList);
@@ -162,7 +163,8 @@ export async function analyzePage(page, { withBackground = true, withColors = tr
   }
 
   let background = null;
-  if (withBackground || withColors) {
+  let tables = [];
+  if (withBackground || withColors || withTables) {
     const vp = safeViewport(page, RENDER_SCALE);
     const s = vp.scale;
     // Keep rotated text in the background; drop all other text.
@@ -182,11 +184,12 @@ export async function analyzePage(page, { withBackground = true, withColors = tr
       }
       fullCanvas.width = fullCanvas.height = 0;
     }
+    if (withTables) tables = findTables(findRules(bgData, bgCanvas.width, bgCanvas.height, s));
     if (withBackground && !isBlank(bgData)) background = bgCanvas;
     else bgCanvas.width = bgCanvas.height = 0;
   }
 
-  return { width: vp1.width, height: vp1.height, items: items.filter((i) => !i.invisible), background };
+  return { width: vp1.width, height: vp1.height, items: items.filter((i) => !i.invisible), background, tables };
 }
 
 // ---------- grouping ----------

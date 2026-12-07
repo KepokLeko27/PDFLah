@@ -199,6 +199,28 @@ f = await click('p2o-word', { expectDownload: true });
 xml = readZipEntry(f, 'word/document.xml');
 ok(xml.includes('Apples &lt;b&gt;&amp;') && /w:ascii="Times New Roman"/.test(xml) && /<w:b\/>/.test(xml), 'Word escapes markup text, keeps bold Times');
 
+ok(!/<w:tbl>/.test(xml), 'Word: text in columns without ruling lines is not turned into a table');
+
+await page.setInputFiles('#p2o-file', fx('form.pdf'));
+await page.selectOption('#p2o-mode', 'layout');
+f = await click('p2o-word', { expectDownload: true });
+xml = readZipEntry(f, 'word/document.xml');
+const tbls = xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g) || [];
+ok(tbls.length === 3, 'Word (layout): ruled form tables become real Word tables: ' + tbls.length);
+const fam = tbls.find((t) => /FAMILY/.test(t)) || '';
+const outer = tbls.find((t) => /OFFICE USE/.test(t)) || '';
+const inner = tbls.find((t) => /w:tblpX="6000"/.test(t)) || '';
+ok((fam.match(/<w:tr>/g) || []).length === 6 && /<w:gridSpan w:val="4"\/>/.test(fam), 'Word table: 6 rows, the title cell spans all 4 columns');
+ok(/w:tblpX="800" w:tblpY="2840"/.test(fam) && /<w:trHeight w:val="400" w:hRule="exact"\/>/.test(fam), 'Word table lies on the drawn grid (40 pt, 142 pt; rows 20 pt)');
+const famCells = fam.match(/<w:tc>[\s\S]*?<\/w:tc>/g) || [];
+ok(famCells.length === 21 && famCells.slice(5).every((c) => !/<w:t[ >]/.test(c)), 'Word table: header in its own cells, 16 empty cells to fill in');
+ok(/Relationship/.test(famCells[2] || '') && /FAMILY PARTICULARS/.test(famCells[0] || ''), 'Word table: header text sits inside its cell');
+ok(/<w:tblBorders><w:top w:val="nil"\/>/.test(fam), 'Word table has no borders of its own (the page picture draws them)');
+ok(/<w:vMerge w:val="restart"\/>/.test(inner) && /Sign here/.test(inner), 'Word table: a cell spanning 2 rows is merged');
+ok(outer && !/Sign here/.test(outer), 'Word table inside a table: the inner table gets its own text');
+ok(/Applicant form/.test(xmlText(xml.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, ''))) && /Notes below the table/.test(xml), 'Word: text outside tables stays page text');
+
+await page.setInputFiles('#p2o-file', fx('table.pdf'));
 f = await click('p2o-ppt', { expectDownload: true });
 const slide = readZipEntry(f, 'ppt/slides/slide1.xml');
 ok(xmlText(slide).includes('Price') && /typeface="Times New Roman"/.test(slide), 'PowerPoint slide keeps text and font');
