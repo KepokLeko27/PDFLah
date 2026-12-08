@@ -111,7 +111,12 @@ export default ({ mode }) => {
   return {
     define: { 'import.meta.env.VITE_ENABLE_OFFICE': JSON.stringify(office ? 'true' : 'false') },
     plugins: [productionHeaders, officeHtml(office), officeAssets(office), swPrecache],
-    server: { headers: coi },
+    server: {
+      headers: coi,
+      // Build output, the engine copy and test downloads are never app sources. Watching them only costs
+      // memory, and on Windows the 140 MB engine files are often locked (antivirus scan) -> EBUSY errors.
+      watch: { ignored: ['**/dist/**', '**/dist-full/**', '**/office-assets/**', '**/tests/output/**'] },
+    },
     build: { chunkSizeWarningLimit: 1500 }, // pdf.js + fabric are big; that's expected
   };
 };
