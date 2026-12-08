@@ -56,7 +56,7 @@ text lands within ~0.1 pt of the original (two-column layout, header/footer, bul
 | | Lite (hosted) | Full (local) |
 | --- | --- | --- |
 | PDF tools + editor | ✓ | ✓ |
-| PDF → Word / PowerPoint / Excel | ✓ | ✓ |
+| PDF → Word / PowerPoint / Excel | ✓ | ✓ 
 | Office → PDF / other formats (LibreOffice WASM) | — (shows a note instead) | ✓ |
 | Size | ~6 MB, no file over 3 MB | ~243 MB (engine: 141 MB + 95 MB) |
 | Commands | `npm run dev` · `npm run build` · `npm run preview` | `npm run dev:full` · `npm run build:full` · `npm run preview:full` |
