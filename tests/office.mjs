@@ -18,12 +18,20 @@ const secs = (t0) => Math.round((Date.now() - t0) / 1000);
 
 ok(await page.evaluate(() => crossOriginIsolated), 'page is cross-origin isolated (COOP/COEP)');
 
+// A picture in the very first conversion used to hang the fresh engine at "70% (Saving)" forever
+// (fixed by a warm-up conversion when the engine starts). Must stay the first conversion of this test.
+await page.setInputFiles('#office-file', fx('picture.docx'));
+await page.selectOption('#office-format', 'pdf');
+let t0 = Date.now();
+let f = await runTool(page, 'office-btn', 90000);
+ok(/240 MB/.test(dialog), 'asks before downloading the engine: ' + dialog);
+ok(!!f && (await pageTexts(f))[0].includes('PICTURETEST'), `first conversion has a picture: done in ${secs(t0)}s, not stuck` + (f ? '' : ' -> ' + (await status())));
+
 // DOCX -> PDF
 await page.setInputFiles('#office-file', fx('hello.docx'));
 await page.selectOption('#office-format', 'pdf');
-let t0 = Date.now();
-let f = await runTool(page, 'office-btn', 240000);
-ok(/240 MB/.test(dialog), 'asks before downloading the engine: ' + dialog);
+t0 = Date.now();
+f = await runTool(page, 'office-btn', 240000);
 const text = f ? (await pageTexts(f))[0] : '';
 ok(text.includes('OFFICETEST'), `DOCX -> PDF (${secs(t0)}s): "${text}"`);
 

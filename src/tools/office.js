@@ -134,6 +134,10 @@ async function getConverter(fonts) {
       },
     });
     await c.initialize();
+    // Engine bug: when its very first PDF has a picture in it, it can hang forever at "70% (Saving)"
+    // (7 of 9 fresh starts in testing). Converting a one-character text file first avoids it.
+    setStatus('Starting the Office engine…');
+    await c.convert(new TextEncoder().encode(' '), { outputFormat: 'pdf', inputFormat: 'txt' }, 'warm-up.txt').catch(() => {});
     return c;
   })();
   converter = { promise, fontKey };

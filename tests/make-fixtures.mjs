@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import JSZip from 'jszip';
 import { fx } from './helpers.mjs';
 
 async function pdf(pages, label, rotation = 0) {
@@ -101,5 +102,23 @@ fs.writeFileSync(fx('notimage.png'), 'hello');
   fs.writeFileSync(fx('img.png'), Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
   ]));
+}
+// picture.docx: "PICTURETEST" and one small PNG (img.png, written above). The Office engine used to hang
+// at "70% (Saving)" when its first conversion had a picture in it; office.mjs converts this one first.
+{
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const pic = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+  const ext = '<wp:extent cx="762000" cy="508000"/>';
+  const drawing = `<w:drawing><wp:inline>${ext}<wp:docPr id="1" name="picture"/><a:graphic><a:graphicData uri="${pic}"><pic:pic>` +
+    '<pic:nvPicPr><pic:cNvPr id="1" name="picture"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+    '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="762000" cy="508000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
+  const z = new JSZip();
+  z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  z.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`);
+  z.file('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdImg" Type="${R}/image" Target="media/img.png"/></Relationships>`);
+  z.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="${pic}"><w:body><w:p><w:r><w:t>PICTURETEST</w:t></w:r></w:p><w:p><w:r>${drawing}</w:r></w:p></w:body></w:document>`);
+  z.file('word/media/img.png', fs.readFileSync(fx('img.png')));
+  fs.writeFileSync(fx('picture.docx'), await z.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
 }
 console.log('fixtures written (locked.pdf and hello.docx are kept as-is)');
