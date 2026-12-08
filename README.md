@@ -103,15 +103,16 @@ Browser tests drive a real Chrome/Edge (via `playwright-core`) against a product
 production headers and CSP. Set `CHROME_PATH` if your browser isn't found automatically.
 
 ```bash
-npm test               # build lite + run e2e and offline tests
+npm test               # quick logic tests, then build lite + run e2e and offline tests
 npm run test:full      # build full + run e2e, office and offline tests (first Office run takes a while)
 node tests/run.mjs --no-build          # test the existing dist/ without rebuilding (add --full for dist-full/)
 ```
 
 | File | What it checks |
 | --- | --- |
-| `tests/e2e.mjs` | Every PDF tool and the editor; password-protected, 0-byte and fake (`.txt` renamed) PDFs show errors; the flatten regression (covered word not in `getTextContent()`); PDF → Word (both modes) / PowerPoint / Excel keep text, fonts, sizes, positions, page size, numbers, and escape markup-like text; a filename with HTML stays text; the right Office card/note for lite vs full; no requests to other origins; no CSP violations |
-| `tests/office.mjs` | Full only: DOCX → PDF / ODT / RTF, impossible combinations refused, broken files and fake fonts rejected, an extra real font restarts the engine, the 240 MB prompt, cross-origin isolation |
+| `tests/tables.test.mjs` | Quick logic tests (Node's built-in runner, no build or browser) for the table finder behind PDF → Word: grids, merged cells, filled boxes that aren't tables, text into the innermost table. `node --test tests/` |
+| `tests/e2e.mjs` | Every PDF tool and the editor; password-protected, 0-byte and fake (`.txt` renamed) PDFs show errors; the flatten regression (covered word not in `getTextContent()`); PDF → Word (both modes) / PowerPoint / Excel keep text, fonts, sizes, positions, page size, numbers, and escape markup-like text; ruled form tables become fillable Word tables; Any file → PDF combines PDFs, images, SVG, text and HTML and rejects binary, broken and unreadable files; a filename with HTML stays text; the right Office card/note for lite vs full; no requests to other origins; no CSP violations |
+| `tests/office.mjs` | Full only: DOCX → PDF / ODT / RTF, impossible combinations refused, broken files and fake fonts rejected, an extra real font restarts the engine, the 240 MB prompt, cross-origin isolation, Any file → PDF with Word + HTML + PDF (the HTML's script and outside picture never load), two conversions at once queue up |
 | `tests/offline.mjs` | Service worker: reloads with the network off and runs merge, PDF → JPG, editor flatten, PDF → Word / Excel (and Office in full) |
 | `tests/fixtures/` | Small test files. `node tests/make-fixtures.mjs` regenerates most of them |
 | `tests/run.mjs` | Builds, starts `vite preview` with the production headers, runs the suites |

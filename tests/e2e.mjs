@@ -110,6 +110,10 @@ ok(path.basename(f) === 'notes.pdf', 'any -> PDF: one file keeps its name: ' + p
 await page.setInputFiles('#any-file', [file('archive.zip', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0, 0xff, 0xfe]))]);
 await click('any-btn');
 ok(/can't be turned into a PDF/.test(await status()), 'any -> PDF binary file -> ' + (await status()));
+// HEIC (iPhone photos) and TIFF are images Chrome can't decode: say so, don't call them "not an image".
+await page.setInputFiles('#any-file', [file('IMG_0001.heic', Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]), 'application/octet-stream')]);
+await click('any-btn');
+ok(/can't read this kind of image/.test(await status()), 'any -> PDF HEIC photo -> ' + (await status()));
 await page.setInputFiles('#any-file', [file('fake.pdf', '%PDF-1.7 not really')]);
 await click('any-btn');
 ok(/not a valid PDF/.test(await status()), 'any -> PDF broken PDF -> ' + (await status()));

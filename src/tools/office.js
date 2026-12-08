@@ -39,6 +39,42 @@ function checkSignature(data, e, name) {
 // ---------- engine ----------
 
 let converter = null; // { promise, fontKey }
+let job = null; // the conversion in progress: { name, t0, step }, for the status line
+let queue = Promise.resolve(); // conversions run one at a time: one engine, one status line
+let lastQueued = null; // { name } of the newest conversion still running or waiting
+
+// Converts with the engine and returns its result. Shared by both Office tools, so they show the same
+// progress and the same errors. LibreOffice's save step (writing the PDF) sends no progress while it runs,
+// so a timer keeps the elapsed seconds moving: the user can see it's working, not stuck.
+function convert(c, file, data, options) {
+  const name = options.outputFormat === 'pdf' ? file.name : `${file.name} to ${options.outputFormat.toUpperCase()}`;
+  const mine = { name };
+  if (lastQueued) setStatus(`Waiting for ${lastQueued.name} to finish, then converting ${name}…`);
+  lastQueued = mine;
+  const run = async () => {
+    job = { name, t0: Date.now(), step: '' };
+    const show = () => job && setStatus(`Converting ${job.name}… ${job.step}${Math.round((Date.now() - job.t0) / 1000)} s`);
+    show();
+    const timer = setInterval(show, 1000);
+    let result;
+    try {
+      result = await c.convert(data, options, file.name);
+    } catch (err) {
+      if (err?.code === 'PASSWORD_REQUIRED') throw new Error(`${file.name} is password-protected`);
+      if (err?.code === 'CORRUPTED_DOCUMENT' || err?.code === 'LOAD_FAILED') throw new Error(`${file.name} could not be opened (damaged or unsupported)`);
+      throw new Error(`${file.name}: conversion failed (${err?.message || err})`);
+    } finally {
+      clearInterval(timer);
+      job = null;
+    }
+    if (!result?.data?.length) throw new Error(`${file.name}: conversion produced an empty file`);
+    return result;
+  };
+  const turn = queue.then(run).finally(() => { if (lastQueued === mine) lastQueued = null; });
+  queue = turn.catch(() => {}); // a failed conversion doesn't block the next one
+  return turn;
+}
+
 let userAgreed = false;
 
 async function readFonts(inputId) {
@@ -88,7 +124,14 @@ async function getConverter(fonts) {
       ...createWasmPaths(`${BASE}wasm/`),
       browserWorkerJs: `${BASE}dist/browser.worker.global.js`,
       fonts: fonts.map((f) => ({ filename: f.filename, data: f.data.slice() })), // copies: the worker takes ownership
-      onProgress: (i) => setStatus(`Loading Office engine… ${Math.round(i.percent ?? 0)}%${i.message ? ` (${i.message})` : ''}`),
+      // The same callback reports engine start-up and, later, each conversion's steps.
+      onProgress: (i) => {
+        if (i.phase === 'converting' || i.phase === 'complete') {
+          if (job) job.step = `${Math.round(i.percent ?? 0)}%${i.message ? ` (${i.message.replace(/\.+$/, '')})` : ''} · `;
+          return;
+        }
+        setStatus(`Loading Office engine… ${Math.round(i.percent ?? 0)}%${i.message ? ` (${i.message})` : ''}`);
+      },
     });
     await c.initialize();
     return c;
@@ -112,17 +155,7 @@ export async function officePdfBytes(file, data) {
   if (KIND[e]) checkSignature(data, e, file.name);
   else if (['epub', 'odg', 'odf'].includes(e) && !starts(data, ZIP)) throw new Error(`${file.name} is not a real .${e} file (contents don't match)`);
   const c = await getConverter(await readFonts('office-fonts'));
-  setStatus(`Converting ${file.name} to PDF…`);
-  let result;
-  try {
-    result = await c.convert(data, { outputFormat: 'pdf', inputFormat: e === 'xhtml' ? 'html' : e }, file.name);
-  } catch (err) {
-    if (err?.code === 'PASSWORD_REQUIRED') throw new Error(`${file.name} is password-protected`);
-    if (err?.code === 'CORRUPTED_DOCUMENT' || err?.code === 'LOAD_FAILED') throw new Error(`${file.name} could not be opened (damaged or unsupported)`);
-    throw new Error(`${file.name}: conversion failed (${err?.message || err})`);
-  }
-  if (!result?.data?.length) throw new Error(`${file.name}: conversion produced an empty file`);
-  return result.data;
+  return (await convert(c, file, data, { outputFormat: 'pdf', inputFormat: e === 'xhtml' ? 'html' : e })).data;
 }
 
 export async function convertOffice(inputId, formatId, fontsId) {
@@ -141,16 +174,7 @@ export async function convertOffice(inputId, formatId, fontsId) {
   const fonts = await readFonts(fontsId);
   const c = await getConverter(fonts);
 
-  setStatus(`Converting ${file.name} to ${outputFormat.toUpperCase()}…`);
-  let result;
-  try {
-    result = await c.convert(data, { outputFormat, inputFormat: e }, file.name);
-  } catch (err) {
-    if (err?.code === 'PASSWORD_REQUIRED') throw new Error(`${file.name} is password-protected`);
-    if (err?.code === 'CORRUPTED_DOCUMENT' || err?.code === 'LOAD_FAILED') throw new Error(`${file.name} could not be opened (damaged or unsupported)`);
-    throw new Error(`Conversion failed: ${err?.message || err}`);
-  }
-  if (!result?.data?.length) throw new Error('Conversion produced an empty file');
+  const result = await convert(c, file, data, { outputFormat, inputFormat: e });
   download(new Blob([result.data], { type: result.mimeType }), result.filename);
   setStatus(`Done: ${result.filename}${fonts.length ? ` (with ${fonts.length} extra font file(s))` : ''}`);
 }

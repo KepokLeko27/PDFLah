@@ -1,7 +1,7 @@
 // Office converter test (full build only). Usage: node tests/office.mjs <url>
 // The first run downloads/compiles the ~240 MB engine, so it can take a minute or two.
 import fs from 'node:fs';
-import { launch, fx, checker, watchNetwork, pageTexts, runTool, readZipEntry } from './helpers.mjs';
+import { launch, fx, OUT, checker, watchNetwork, pageTexts, runTool, readZipEntry } from './helpers.mjs';
 
 const BASE = process.argv[2] || 'http://localhost:4199/';
 const { ok, done } = checker();
@@ -64,7 +64,7 @@ await page.setInputFiles('#office-fonts', []);
 const fxFile = (name) => ({ name, mimeType: '', buffer: fs.readFileSync(fx(name)) });
 await page.setInputFiles('#any-file', [
   fxFile('hello.docx'),
-  { name: 'page.html', mimeType: 'text/html', buffer: Buffer.from('<html><body><h1>HTMLWORD</h1><script>document.title="pwned"</script></body></html>') },
+  { name: 'page.html', mimeType: 'text/html', buffer: Buffer.from('<html><body><h1>HTMLWORD</h1><img src="https://example.com/tracker.png"><script>document.title="pwned"</script></body></html>') },
   fxFile('a3.pdf'),
 ]);
 t0 = Date.now();
@@ -73,6 +73,23 @@ const anyTexts = f ? await pageTexts(f) : [];
 ok(anyTexts.length === 5 && anyTexts[0].includes('OFFICETEST') && anyTexts[1].includes('HTMLWORD') && anyTexts[2].includes('A page 1'),
   `any -> PDF with Word + HTML + PDF (${secs(t0)}s): ${anyTexts.length} pages`);
 ok((await page.title()) !== 'pwned', 'any -> PDF: the HTML page\'s script never ran in the app');
+
+// Two Office conversions started together run one after the other; the second says it's waiting.
+await page.setInputFiles('#office-file', fx('hello.docx'));
+await page.selectOption('#office-format', 'pdf');
+await page.setInputFiles('#any-file', [fxFile('hello.docx')]);
+await page.evaluate(() => {
+  window.statusLog = [];
+  new MutationObserver(() => window.statusLog.push(document.getElementById('status').textContent))
+    .observe(document.getElementById('status'), { childList: true, characterData: true, subtree: true });
+});
+const both = Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.waitForEvent('download', { timeout: 120000 })]);
+await Promise.all([page.click('#office-btn'), page.click('#any-btn')]);
+const pair = await both.catch(() => []);
+const log = await page.evaluate(() => window.statusLog);
+const pairTexts = await Promise.all(pair.map(async (d, k) => { const p = `${OUT}/both-${k}-${d.suggestedFilename()}`; await d.saveAs(p); return (await pageTexts(p))[0]; }));
+ok(pairTexts.length === 2 && pairTexts.every((t) => t.includes('OFFICETEST')), 'two Office conversions at once: both files come out right');
+ok(log.some((l) => /^Waiting for hello\.docx/.test(l)) && /^Done/.test(log.at(-1)), 'the second conversion waits its turn and says so: ' + log.filter((l) => /Waiting|Done/.test(l)).join(' | '));
 
 ok(net.foreign.length === 0, 'no requests to other origins' + (net.foreign.length ? ': ' + net.foreign.join(', ') : ''));
 ok(net.biggestBody() === 0, `no request carried a body (largest: ${net.biggestBody()} bytes)`);

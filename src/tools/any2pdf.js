@@ -17,19 +17,22 @@ const starts = (bytes, sig) => sig.every((b, i) => bytes[i] === b);
 // Office-engine formats (see @matbee/libreoffice-converter's InputFormat), minus the ones handled here.
 const OFFICE_EXT = new Set(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'odg', 'odf', 'rtf', 'epub']);
 const HTML_EXT = new Set(['html', 'htm', 'xhtml']);
-const IMAGE_EXT = new Set(['webp', 'gif', 'bmp', 'avif', 'ico', 'svg', 'jpg', 'jpeg', 'png', 'jfif']);
+// heic/heif/tif/tiff: Chrome can't decode them, but they are images, and the error should say so.
+const IMAGE_EXT = new Set(['webp', 'gif', 'bmp', 'avif', 'ico', 'svg', 'jpg', 'jpeg', 'png', 'jfif', 'heic', 'heif', 'tif', 'tiff']);
 
 // What a file really is, from its contents first (extensions and MIME types are easy to fake).
+// Returns { kind } ('pdf', 'jpg', 'png', 'image', 'office', 'html', 'text' or null); text and HTML files also
+// carry their decoded text, so it's decoded only once.
 function kindOf(file, bytes) {
   const e = ext(file.name);
-  if (starts(bytes, [0x25, 0x50, 0x44, 0x46])) return 'pdf'; // %PDF
-  if (starts(bytes, [0xff, 0xd8, 0xff])) return 'jpg';
-  if (starts(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'png';
-  if (OFFICE_EXT.has(e)) return 'office';
-  if (HTML_EXT.has(e)) return 'html';
-  if (IMAGE_EXT.has(e) || /^image\//.test(file.type)) return 'image';
-  if (decodeText(bytes) !== null) return 'text';
-  return null;
+  if (starts(bytes, [0x25, 0x50, 0x44, 0x46])) return { kind: 'pdf' }; // %PDF
+  if (starts(bytes, [0xff, 0xd8, 0xff])) return { kind: 'jpg' };
+  if (starts(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return { kind: 'png' };
+  if (OFFICE_EXT.has(e)) return { kind: 'office' };
+  if (HTML_EXT.has(e)) return { kind: 'html', text: decodeText(bytes) };
+  if (IMAGE_EXT.has(e) || /^image\//.test(file.type)) return { kind: 'image' };
+  const text = decodeText(bytes);
+  return { kind: text === null ? null : 'text', text };
 }
 
 // UTF-8 (or UTF-16 with a BOM) text, or null for binary data.
@@ -201,7 +204,7 @@ export async function anyToPdf(inputId) {
   for (const [i, file] of files.entries()) {
     setStatus(`Adding ${i + 1}/${files.length}: ${file.name}`);
     const bytes = await readBytes(file);
-    const kind = kindOf(file, bytes);
+    const { kind, text } = kindOf(file, bytes);
     if (kind === 'pdf') {
       await addPdf(doc, bytes, file.name);
     } else if (kind === 'jpg' || kind === 'png' || kind === 'image') {
@@ -209,7 +212,6 @@ export async function anyToPdf(inputId) {
     } else if (kind === 'office' || (kind === 'html' && OFFICE)) {
       await addPdf(doc, await officeToPdf(file, bytes), file.name);
     } else if (kind === 'html' || kind === 'text') {
-      const text = decodeText(bytes);
       if (text === null) throw new Error(`${file.name} is not a text file (it isn't UTF-8 text)`);
       const replaced = await addText(doc, file, kind === 'html' ? htmlText(text) : text, await textFonts());
       if (kind === 'html') notes.push(`${file.name}: only its text was kept (the full version keeps the page's look)`);
