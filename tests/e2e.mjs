@@ -79,6 +79,46 @@ await page.setInputFiles('#img-file', [fx('a3.pdf')]);
 await click('img-btn');
 ok(/only JPG and PNG/.test(await status()), 'img2pdf pdf input -> ' + (await status()));
 
+// ---------- Any file -> PDF ----------
+const file = (name, content, mimeType = '') => ({ name, mimeType, buffer: Buffer.from(content) });
+const fxFile = (name, mimeType = '') => ({ name, mimeType, buffer: fs.readFileSync(fx(name)) });
+const longLine = 'word '.repeat(60);
+const mixed = [
+  fxFile('a3.pdf', 'application/pdf'),
+  fxFile('img.png', 'image/png'),
+  file('notes.txt', `TXTWORD café\n${longLine}\n你好\n`, 'text/plain'),
+  file('drawing.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="red"/><script>alert(1)</script></svg>', 'image/svg+xml'),
+  // The Office engine handles HTML in the full build (tested in office.mjs); the lite build keeps its text.
+  ...(FULL ? [] : [file('page.html', '<html><body><script>document.title="pwned"</script><h1>HTMLWORD</h1><p>para</p></body></html>', 'text/html')]),
+];
+await page.setInputFiles('#any-file', mixed);
+f = await click('any-btn', { expectDownload: true });
+d = await PDFDocument.load(fs.readFileSync(f));
+const anyTexts = await pageTexts(f);
+ok(path.basename(f) === 'combined.pdf' && d.getPageCount() === (FULL ? 6 : 7), `any -> PDF: ${mixed.length} files in one PDF (${d.getPageCount()} pages)`);
+ok(anyTexts[0].includes('A page 1') && d.getPage(3).getSize().width === 60, 'any -> PDF: PDF pages first, then the PNG, in the picked order');
+ok(/TXTWORD\s+café/.test(anyTexts[4]) && /notes\.txt\s+·\s+1 \/ 1/.test(anyTexts[4]) && Math.round(d.getPage(4).getSize().width) === 595, 'any -> PDF: text file -> A4 page of real text with a page number');
+ok(!anyTexts[4].includes(longLine.trim()) && (anyTexts[4].match(/word/g) || []).length === 60, 'any -> PDF: a long line wraps instead of running off the page');
+ok(d.getPage(5).getSize().width === 100 && d.getPage(5).getSize().height === 50, 'any -> PDF: SVG -> page sized to the drawing');
+ok(/2 character\(s\)/.test(await status()), 'any -> PDF: characters the PDF fonts lack are reported: ' + (await status()).split('\n').slice(1).join(' | '));
+if (!FULL) ok(/HTMLWORD/.test(anyTexts[6]) && !/pwned/.test(anyTexts[6]) && (await page.title()) !== 'pwned', 'any -> PDF (lite): HTML keeps its text, its script never runs');
+
+await page.setInputFiles('#any-file', [file('notes.txt', 'just one')]);
+f = await click('any-btn', { expectDownload: true });
+ok(path.basename(f) === 'notes.pdf', 'any -> PDF: one file keeps its name: ' + path.basename(f));
+
+await page.setInputFiles('#any-file', [file('archive.zip', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0, 0xff, 0xfe]))]);
+await click('any-btn');
+ok(/can't be turned into a PDF/.test(await status()), 'any -> PDF binary file -> ' + (await status()));
+await page.setInputFiles('#any-file', [file('fake.pdf', '%PDF-1.7 not really')]);
+await click('any-btn');
+ok(/not a valid PDF/.test(await status()), 'any -> PDF broken PDF -> ' + (await status()));
+if (!FULL) {
+  await page.setInputFiles('#any-file', [fx('hello.docx')]);
+  await click('any-btn');
+  ok(/need the full version/.test(await status()), 'any -> PDF (lite) Word file -> ' + (await status()));
+}
+
 // ---------- PDF -> JPG ----------
 await page.setInputFiles('#pdf2img-file', fx('a3.pdf'));
 f = await click('pdf2img-btn', { expectDownload: true });

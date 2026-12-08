@@ -105,6 +105,26 @@ async function getConverter(fonts) {
 
 // ---------- convert ----------
 
+// Any Office/OpenDocument/RTF/EPUB/HTML file -> PDF bytes, for "Any file to PDF".
+// Uses the same engine (and the same extra fonts, if any were picked in the Office tool).
+export async function officePdfBytes(file, data) {
+  const e = ext(file.name);
+  if (KIND[e]) checkSignature(data, e, file.name);
+  else if (['epub', 'odg', 'odf'].includes(e) && !starts(data, ZIP)) throw new Error(`${file.name} is not a real .${e} file (contents don't match)`);
+  const c = await getConverter(await readFonts('office-fonts'));
+  setStatus(`Converting ${file.name} to PDF…`);
+  let result;
+  try {
+    result = await c.convert(data, { outputFormat: 'pdf', inputFormat: e === 'xhtml' ? 'html' : e }, file.name);
+  } catch (err) {
+    if (err?.code === 'PASSWORD_REQUIRED') throw new Error(`${file.name} is password-protected`);
+    if (err?.code === 'CORRUPTED_DOCUMENT' || err?.code === 'LOAD_FAILED') throw new Error(`${file.name} could not be opened (damaged or unsupported)`);
+    throw new Error(`${file.name}: conversion failed (${err?.message || err})`);
+  }
+  if (!result?.data?.length) throw new Error(`${file.name}: conversion produced an empty file`);
+  return result.data;
+}
+
 export async function convertOffice(inputId, formatId, fontsId) {
   const [file] = getFiles(inputId);
   checkSize(file);

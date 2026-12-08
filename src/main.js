@@ -18,6 +18,8 @@ initMergeList('merge-file', 'merge-list');
 tool('merge-btn', mergePdfs);
 tool('img-btn', () => imagesToPdf('img-file'));
 tool('pdf2img-btn', () => pdfToJpgs('pdf2img-file'));
+// Any file -> PDF, loaded on first use (in the full build it can call the Office engine).
+tool('any-btn', async () => (await import('./tools/any2pdf.js')).anyToPdf('any-file'));
 
 // Phase 3
 tool('split-btn', () => splitPdf('split-file'));

@@ -59,6 +59,21 @@ if (arial) {
   ok(!!f && /with 1 extra font/.test(await status()), `DOCX -> PDF with an extra font (${secs(t0)}s): ${await status()}`);
 } else console.log('SKIP  extra real font (no Arial on this machine)');
 
+// Any file -> PDF uses the same engine: a Word file, an HTML page and a PDF in one go
+await page.setInputFiles('#office-fonts', []);
+const fxFile = (name) => ({ name, mimeType: '', buffer: fs.readFileSync(fx(name)) });
+await page.setInputFiles('#any-file', [
+  fxFile('hello.docx'),
+  { name: 'page.html', mimeType: 'text/html', buffer: Buffer.from('<html><body><h1>HTMLWORD</h1><script>document.title="pwned"</script></body></html>') },
+  fxFile('a3.pdf'),
+]);
+t0 = Date.now();
+f = await runTool(page, 'any-btn', 240000);
+const anyTexts = f ? await pageTexts(f) : [];
+ok(anyTexts.length === 5 && anyTexts[0].includes('OFFICETEST') && anyTexts[1].includes('HTMLWORD') && anyTexts[2].includes('A page 1'),
+  `any -> PDF with Word + HTML + PDF (${secs(t0)}s): ${anyTexts.length} pages`);
+ok((await page.title()) !== 'pwned', 'any -> PDF: the HTML page\'s script never ran in the app');
+
 ok(net.foreign.length === 0, 'no requests to other origins' + (net.foreign.length ? ': ' + net.foreign.join(', ') : ''));
 ok(net.biggestBody() === 0, `no request carried a body (largest: ${net.biggestBody()} bytes)`);
 await browser.close();

@@ -11,6 +11,7 @@ and saves the result with a normal browser download.
 | Tool | What it does |
 | --- | --- |
 | Merge PDFs | Combine 2+ PDFs; reorder them with ↑ ↓ before merging |
+| Any file → PDF | Several files of any kind become one PDF, in the order picked: PDFs as they are; JPG, PNG, WebP, GIF, BMP, AVIF, ICO, SVG one page each; text/code files (TXT, MD, CSV, JSON, XML…) as A4 pages of selectable text. Word, Excel, PowerPoint, OpenDocument, RTF, EPUB and HTML use the Office engine *(full version)*; the lite version keeps an HTML page's text and explains the rest. Non-documents (ZIP, EXE, video) get a clear error |
 | JPG / PNG → PDF | One page per image, page size = image size |
 | PDF → JPG (ZIP) | Every page rendered at 2× and zipped as `page-1.jpg`, `page-2.jpg`, … |
 | Split PDF | Every page as its own PDF, zipped |

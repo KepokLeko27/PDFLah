@@ -93,6 +93,19 @@
               same fonts are installed on the computer that opens the file.</p>
           </section>
 
+          <section class="cell cell--wide" aria-labelledby="any-title">
+            <h3 id="any-title">Any file to PDF</h3>
+            <p class="hint">Pick one or more files of any kind: they become one PDF, in the order you picked them.</p>
+            <label class="field">Files
+              <input type="file" id="any-file" multiple />
+            </label>
+            <div class="actions"><button id="any-btn" type="button" class="btn btn--primary">Make the PDF</button></div>
+            <p class="note">PDFs are added as they are. Images (JPG, PNG, WebP, GIF, BMP, AVIF, SVG) get a page each.
+              Text and code files (TXT, Markdown, CSV, JSON, XML…) become A4 pages of selectable text.
+              <!-- office:full -->Word, Excel, PowerPoint, OpenDocument, RTF, EPUB and HTML go through the Office engine.<!-- /office:full -->
+              <!-- office:lite -->HTML pages keep their text. Word, Excel and PowerPoint files need the full version.<!-- /office:lite --></p>
+          </section>
+
           <section class="cell" aria-labelledby="img-title">
             <h3 id="img-title">JPG or PNG to PDF</h3>
             <p class="hint">One page per image, sized to the image.</p>
